@@ -1,0 +1,59 @@
+# de_czuczor: handover
+
+Browser team shooter set in Balázs's office, rebuilt from its floor plan as a ruin. Started in a Claude chat in December 2026. README.md covers running, deploying and settings; this file covers what was decided, what is unproven, and what bites.
+
+## Decided by Balázs
+- Look: "Last light" (low amber sun). Dark, but never pitch dark. Debris, smoke, creative light and shadow.
+- Sites: canteen is A, orange desks are B. Defenders start at the logo wall, attackers at the far east lounge.
+- The office jokes and graffiti stay.
+- It must work for 10 v 10. The first map was too tight and had too much debris that blocked walking.
+- The visuals should impress: detailed textures, effects and lights, and standout water reflections.
+- Browser first, Unreal possibly later. He can host the server on Kubernetes.
+
+## Chosen along the way, not confirmed by him
+Teams "On-call" and "Contractors", the four weapons and their numbers, paper instead of blood, the invented terrace lane, bot names, match lengths.
+
+## State
+- Works in tests: both modes, bots, practice in the page, the WebSocket server with two network clients. `npm test` covers match flow, bots, join code, origin check, speed-hack limit, bad messages.
+- Fixed on 24 December: nobody carried the bomb in the first round, and bots could walk into a wall for up to a minute after a fight.
+
+## Not tested
+- Frame rate on an office laptop. This is still the biggest unknown. Only one computer was measured (Apple M2 Pro, 24 December 2026, time for one frame at six fixed cameras, window 1512 x 860). High about 12 ms, Auto about 10 ms at full resolution; the first version needs 4.6 ms. Phone picture (852 x 393) drawn on the same computer: 3.8 ms, 3.0 ms at the lowest resolution, first version 1.8 ms. A real phone is much slower.
+- The Docker image was never built and the Kubernetes files were never applied. Image and host name in k8s/czuczor.yaml are placeholders.
+- Real network latency, and more than two people at once.
+- Phones other than his iPhone. On 24 December 2026 iOS Safari reloaded the page again and again there (too much memory). After the memory and sharpness work below he confirmed, with the game as a home screen app: it loads and is playable. Keep the memory peak and the Light frame time at that level.
+
+## Open: bomb mode favours attackers
+With bots only, attackers win about 60% of rounds (753 rounds), nearly all by wiping out the defenders. An earlier 52/48 result no longer holds. Holding attackers back longer at the start (`gate`: 3, 5 or 7 s) made no clear difference, so it is still 3. If you change `gate`, also change `left() > 107` in `public/client.js` (round time minus gate). Bots rarely plant at A. Team deathmatch is even. Next things to try: defender posts and rotation in `decide()` and `brief()`, cover at B. Check with people before tuning hard.
+
+## Waiting for his answers
+Does it run smoothly on an office laptop? Does shooting feel right, are bots too easy or hard? Is there anywhere people still get stuck?
+
+## Things that bite
+- `public/map.js` is deterministic. Any change to geometry, even one extra random call, invalidates the baked light: re-export, re-bake and re-encode (README). If only props changed shape, `./bake 1 170 v` redoes just the props, but it needs an existing `bake.bin` with the same wall layout. `bake.bin` is not in the package, so the first bake must be a full one.
+- `export.js` must report under 2048 used rows. If not, lower `DENS` in `public/pack.js`.
+- Baked prop light is read by point number, so Node and the browser must build the same number of points. `Math.hypot` differs in its last digit between them. Until 24 December 2026 this gave Chrome 159 32 extra points, and players and many props read the light of a wrong place. Use `parts(L, seg)` in `map.js` for segment counts, never a bare `Math.ceil`. `test/assets.js` checks this. Only Node 24 and Chrome 159 were compared directly, not Safari or Firefox.
+- The server builds the map with `solidOnly`, without props. The full map needs about 500 MB for a moment, and the pod limit is 512 MiB.
+- Memory on phones: the browser builds the map with `compact` (32-bit lists, no `bake`), and Light uses `coarse` (also no soft edges). In `coarse`, `props.vid` holds the number of each point in the full map, because baked light is read by that number. The engine drops its copies after the upload, so `E.map.props.pos` is null in the page. In iOS Safari the web process peak went from 662 MB (menu) to about 440 MB (match); runs differ.
+- Breaches, wall fittings and sprinkler pipes in `dress.js` read `marks.breaches` and `marks.walls`. `office()` there puts the small things on desks, tables, cabinets, fridges and drink machines (`marks.desks`, `tables`, `cabinets`, `vends`, `screens`). `box()` takes two random numbers on each call and `cyl()` takes none: if you replace a box in `map.js` with something round, add `R(); R();`, or the colliders move. The wetness map also holds the distance to fires (b) and to roof holes (a), for soot and water stains.
+- `vtx.png` has 3 rows of data for each 1024 points and is 3822 pixels high now. Graphics cards with a 4096 limit stop at about 1.39 million points.
+- `public/dress.js` runs last inside `map.js`, after every other random call. Keep it last. It must not add colliders. A change there needs a props-only bake.
+- `props.fine` lists the small edge triangles. The engine draws them only within 24 m of the camera.
+- `public/moves.js` holds how your own hands, the magazine, the slide, the bolt and the pump move (reload and shots). It is only for show and never changes a reload time. In `guns.js`, `K.part(id)` says which part the next pieces belong to: 0 gun, 2 magazine or shell, 3 slide, bolt or pump. Parts 1 and 4 are the left and the right hand (`models.js`).
+- Your own gun always uses the detailed mesh (`GUNS3.hi`), also on Light. It is drawn first (`renderOrder = -1`), and that pays back most of its cost: keep it. Cloth folds on your own sleeves run only with `uDeep`.
+- Players and your own gun get a weak fill light in dark places (`low` in `engine.js`). It changes how easy players are to see: check both teams with it.
+- `public/gait.js` moves the other players. The neck has a fixed place and the hip hangs below it, so the drawn head stays within 5 cm of its hit zone in `sim.js`. `test/people.js` checks that, foot slide (before: 2.3 m/s on the floor) and falls. If you change hit heights in `sim.js`, change `NECK` and `NECK_CROUCH` too. Bone 11 is the magazine.
+- Carpet and woven cloth (`m` 1 and 8) must not get the sharper texture levels (`crisp`): the fine grid turns into rings.
+- GitHub Pages serves `public/` as plain files below `/czuczor/`: use relative paths only. `tools/site.sh` puts all files of a version in one folder and points `index.html` to it with `<base>`, because Pages lets browsers keep files for some minutes. Without that, a phone could load a new `map.js` with an old `vtx.png`. Pages must be switched on in the repository settings (Source: GitHub Actions).
+- Players have two meshes (`teams` near, `far` past 9 m). The shadow and mirror passes always use the far one.
+- `test/assets.js` finds baked light with the wrong number of rows. It cannot find a map change that keeps the same number of points.
+- After moving walls or cover also run `node tools/nav.js` (lane widths, run times, sightlines) and `node tools/plan.js` (minimap).
+- `npm test` fails at random in about 1 of 6 runs: `bomb: no bot stuck while walking`, 8 to 10 s. The game before the graphics work does the same (3 of 16 runs, now 2 of 16). It is an open bot problem. A failure there also skips `test/net.js`, so run that one by hand.
+- `sim.js` runs on both ends. Client and server must ship the same version or prediction drifts.
+- In `engine.js` the alpha channel of the scene holds depth. Anything blended over the scene must leave alpha alone (see `over`).
+- On Auto, `E.adapt` switches off contact shadows and the High-only wall layers (`uDeep`) first, then lowers the resolution by 10%, then removes the water mirror, then lowers the resolution to `MIN_PX`. Do not lower `MIN_PX`: on 24 December 2026 he found the picture blurred and distant players hard to aim at. The old lower limit was 640 x 295 on a phone.
+- Sharpness matters to him. The last step in `post.js` sharpens, most in the distance (alpha of `comp` says how distant). Pixel budgets are in `size()` in `index.html`: Light 1.0, Auto 2.4, High 3.0 million.
+
+## Pictures without a graphics card
+`pip install playwright && playwright install chromium`, then
+`python3 tools/stage.py tools/scenes.json 1280 720` (posed scenes), `python3 tools/play.py dml` (real page on desktop, phone, landscape), `python3 tools/bomb.py` (bomb round). Images land in `shots/`.

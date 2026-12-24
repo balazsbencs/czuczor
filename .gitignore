@@ -1,0 +1,8 @@
+node_modules/
+tools/*.bin
+tools/bake
+tools/*.log
+nav.pgm
+shots/
+site/
+__pycache__/

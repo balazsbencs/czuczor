@@ -1,0 +1,27 @@
+const m=require('../public/map.js')();const C=.25,x0=m.X(118),z0=m.Z(88),W=Math.ceil((m.X(2182)-x0)/C),H=Math.ceil((m.Z(512)-z0)/C);
+const mk=(lo,hi,R,f=()=>true)=>{const g=new Uint8Array(W*H);for(const c of m.colliders){if(c.y1<lo||c.y0>hi||!f(c))continue;const r=Math.hypot(c.hx,c.hz)+R;for(let i=Math.max(0,((c.x-r-x0)/C)|0);i<=Math.min(W-1,(c.x+r-x0)/C);i++)for(let j=Math.max(0,((c.z-r-z0)/C)|0);j<=Math.min(H-1,(c.z+r-z0)/C);j++){const dx=x0+(i+.5)*C-c.x,dz=z0+(j+.5)*C-c.z,a=Math.cos(c.r),b=Math.sin(c.r);const u=Math.abs(dx*a-dz*b)-c.hx,v=Math.abs(dx*b+dz*a)-c.hz;if(Math.hypot(Math.max(u,0),Math.max(v,0))<=R)g[j*W+i]=1;}}return g};
+const walk=mk(.5,1.6,.3,c=>!c.glass||!process.env.GLASS),see=mk(1.5,1.7,.13,c=>!c.glass);
+// hatched rooms are not playable
+const mkB=mk(.5,1.6,.01,c=>!c.glass);
+const inA=(px,py)=>m.areas.some(a=>px>a[0]&&px<a[2]&&py>a[1]&&py<a[3]);
+const id=(px,py)=>[((m.X(px)-x0)/C)|0,((m.Z(py)-z0)/C)|0];
+function dist(px,py){const D=new Float32Array(W*H).fill(1e9);let [i,j]=id(px,py);for(let r=0;walk[j*W+i]&&r<12;r++){i++}const q=[[0,j*W+i]];D[j*W+i]=0;const B=[];B[0]=[j*W+i];for(let k=0;k<B.length;k++){const L=B[k];if(!L)continue;for(const c of L){if(Math.floor(D[c]*4+1e-6)<k)continue;const ci=c%W,cj=(c/W)|0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){if(!a&&!b)continue;const ni=ci+a,nj=cj+b;if(ni<0||nj<0||ni>=W||nj>=H)continue;const n=nj*W+ni;if(walk[n]||walk[cj*W+ni]||walk[nj*W+ci])continue;const d=D[c]+C*(a&&b?1.4142:1);if(d<D[n]-1e-6){D[n]=d;const kk=Math.floor(d*4+1e-6);(B[kk]||(B[kk]=[])).push(n);}}}}return D}
+const V=5.6;const pts={A:[790,318],B:[1238,484],mid:[1229,392],redz:[1945,360],canteenN:[850,205],kit:[1000,300],helix:[1229,345],neu:[1690,470],ct:[445,366],t:[2130,400],lobby:[1560,296],terrace:[1300,220],fun:[250,250],terrE:[1660,170],terrW:[700,180],marci:[925,485],blue:[1960,418]};
+const g=(D,p)=>{const[i,j]=id(...pts[p]);let b=1e9;if(process.env.DBG)console.log(p,i,j);for(let a=-6;a<7;a++)for(let c=-6;c<7;c++)b=Math.min(b,D[(j+c)*W+i+a]??1e9);return b>1e8?'X':b.toFixed(0)+'m/'+(b/V).toFixed(1)+'s'};
+if(require.main===module){const dc=dist(...pts.ct),dt=dist(...pts.t);console.log('grid',W,H);for(const p in pts)console.log(p.padEnd(9),'DEF',g(dc,p),' ATT',g(dt,p));
+const da=dist(...pts.A);console.log('A->B',g(da,'B'));
+let mx=[];for(let j=0;j<H;j+=3)for(let i=0;i<W;i+=3){if(dc[j*W+i]>1e8)continue;for(let k=0;k<90;k++){const a=k/90*6.283,ca=Math.cos(a),sa=Math.sin(a);let t=0;while(1){const x=(i+ca*t)|0,z=(j+sa*t)|0;if(x<0||z<0||x>=W||z>=H||see[z*W+x])break;t+=.8}mx.push([t*C,i,j,k])}}
+mx.sort((a,b)=>b[0]-a[0]);const seen=[];for(const s of mx){if(s[0]<30)break;if(seen.some(q=>Math.hypot(q[1]-s[1],q[2]-s[2])<60))continue;seen.push(s);const px=p=>((x0+p*C)/m.SX+m.OX)|0,py=p=>((z0+p*C)/m.SZ+m.OY)|0;console.log('sight',s[0].toFixed(0),'m from',px(s[1]),py(s[2]),'to',px(s[1]+Math.cos(s[3]/90*6.283)*s[0]/C),py(s[2]+Math.sin(s[3]/90*6.283)*s[0]/C));if(seen.length>8)break}
+// widest-path: how wide is the tightest squeeze between two places if you pick the roomiest way (metres)
+const D=new Float32Array(W*H).fill(1e9),bq=[];for(let j=0;j<H;j++)for(let i=0;i<W;i++){const c0=mkB[j*W+i];if(c0)D[j*W+i]=0}
+for(let p=0;p<2;p++)for(let jj=0;jj<H;jj++)for(let ii=0;ii<W;ii++){const i=p?W-1-ii:ii,j=p?H-1-jj:jj,q=j*W+i,s=p?1:-1;let d=D[q];const t=(a,b,k)=>{const x=i+a,y=j+b;if(x<0||y<0||x>=W||y>=H)d=Math.min(d,k*C/2);else d=Math.min(d,D[y*W+x]+k*C)};t(s,0,1);t(0,s,1);t(s,s,1.414);t(-s,s,1.414);D[q]=d}
+function widest(a,b){const B=new Float32Array(W*H),[i0,j0]=near(a),[i1,j1]=near(b);const vis=new Uint8Array(W*H),bk=[];const push=(q,w)=>{const k=Math.round(w*20);(bk[k]||(bk[k]=[])).push(q)};B[j0*W+i0]=D[j0*W+i0];push(j0*W+i0,B[j0*W+i0]);let from={};for(let k=400;k>0;k--){while(bk[k]&&bk[k].length){const q=bk[k].pop();if(vis[q])continue;vis[q]=1;if(q==j1*W+i1){let w=q,mn=9,at=q;while(w!==undefined){if(D[w]<mn){mn=D[w];at=w}w=from[w]}return[(B[q]*2).toFixed(1),Math.round((x0+(at%W)*C)/m.SX+m.OX),Math.round((z0+((at/W)|0)*C)/m.SZ+m.OY)]}for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const x=q%W+a,y=((q/W)|0)+b;if(x<0||y<0||x>=W||y>=H)continue;const n=y*W+x,w=Math.min(B[q],D[n]);if(!vis[n]&&w>B[n]){B[n]=w;from[n]=q;push(n,w)}}}}return['none']}
+function near(p){let[i,j]=id(...(Array.isArray(p)?p:pts[p]));let b=-1,r=[i,j];for(let a=-5;a<6;a++)for(let c=-5;c<6;c++){const d=D[(j+c)*W+i+a]-Math.hypot(a,c)*.05;if(d>b){b=d;r=[i+a,j+c]}}return r}
+const leg=(...n)=>{let o=[];for(let i=0;i+1<n.length;i++)o.push(widest(n[i],n[i+1]).join(' @'));return o.join('  |  ')};
+console.log('corridor  ',leg('ct',[640,370],[990,350],'mid',[1440,392],[1600,394],[1760,395],'t'));
+console.log('street    ',leg([524,470],[600,475],[690,458],[850,460],[916,490],[990,490],[1060,440],'B',[1420,456],[1600,480],'neu',[1770,470],[1850,490],'blue','t'));
+console.log('terrace   ',leg('t',[1995,215],[1660,170],[1230,150],[1000,215],[870,190],[850,240],'A'));
+console.log('links     ',leg('mid','helix',[1229,300],'terrace'),' || ',leg('lobby',[1708,250],[1660,170]),' || ',leg('A',[815,335],[820,365]),' || ',leg([560,340],[640,265],'A'));
+let reach=0;for(const v of dc)if(v<1e8)reach++;console.log('playable m2',(reach*C*C)|0)
+const fs=require('fs');fs.writeFileSync('nav.pgm',Buffer.concat([Buffer.from(`P5 ${W} ${H} 255\n`),Buffer.from(Uint8Array.from(walk,(w,i)=>w?40:dc[i]<1e8?230:120))]));}
+module.exports={m,dist,walk,W,H,C,x0,z0,id,pts,V};

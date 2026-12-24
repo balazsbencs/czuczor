@@ -1,0 +1,57 @@
+# de_czuczor: one match, one pod. Change the image and the host name, then: kubectl apply -f k8s/czuczor.yaml
+# The match lives in memory, so keep replicas at 1. For a second match, copy the Deployment and Service under a new name.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: czuczor, labels: { app: czuczor } }
+data:
+  MODE: "tdm"            # tdm or bomb
+  TEAM_SIZE: "10"        # bots fill the empty seats
+  BOT_SKILL: "0.9"       # 0.55 easy, 0.9 normal, 1.35 hard
+  KILL_LIMIT: "75"
+  MATCH_SECONDS: "600"
+  ROUNDS_TO_WIN: "7"     # bomb mode
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: czuczor, labels: { app: czuczor } }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: czuczor } }
+  template:
+    metadata: { labels: { app: czuczor } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: game
+          image: registry.example.com/czuczor:0.1.0   # <- your registry
+          ports: [{ name: http, containerPort: 8080 }]
+          envFrom: [{ configMapRef: { name: czuczor } }]
+          env:
+            - name: JOIN_CODE        # optional: kubectl create secret generic czuczor --from-literal=join-code=...
+              valueFrom: { secretKeyRef: { name: czuczor, key: join-code, optional: true } }
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 10, periodSeconds: 15, timeoutSeconds: 3 }
+          resources: { requests: { cpu: 250m, memory: 192Mi }, limits: { memory: 512Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: czuczor, labels: { app: czuczor } }
+spec:
+  selector: { app: czuczor }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: czuczor
+  labels: { app: czuczor }
+  annotations:               # for ingress-nginx: keep the game connection open
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  rules:
+    - host: czuczor.example.com   # <- your host name
+      http: { paths: [{ path: /, pathType: Prefix, backend: { service: { name: czuczor, port: { name: http } } } }] }

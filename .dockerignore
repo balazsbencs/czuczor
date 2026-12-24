@@ -1,0 +1,7 @@
+node_modules
+tools
+test
+k8s
+*.md
+nav.pgm
+shots

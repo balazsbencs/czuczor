@@ -1,0 +1,57 @@
+// Checks the shapes that the browser loads: players, guns and map props. No graphics card needed.
+const fs = require('fs'), path = require('path'), pub = path.join(__dirname, '../public');
+let bad = 0; const ok = (name, pass, more = '') => { process.stdout.write(`${pass ? 'ok  ' : 'FAIL'} ${name}${more ? ` (${more})` : ''}\n`); if (!pass) bad++; };
+
+// ---- players and hands ----
+const chars = JSON.parse(fs.readFileSync(path.join(pub, 'chars.json'), 'utf8'));
+const PARTS = ['torso', 'head', 'uarm', 'farm', 'thigh', 'shin'];
+const bytes = b64 => Buffer.from(b64, 'base64');
+const indices = p => { const b = bytes(p.i); return new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
+const sound = p => p.nv > 0 && p.nv < 65536 && indices(p).length % 3 === 0 && indices(p).every(i => i < p.nv);
+for (const set of ['teams', 'far']) for (const t of [0, 1]) ok(`${set} team ${t}: every part is there and every triangle is valid`, PARTS.every(n => chars[set][t][n] && sound(chars[set][t][n])));
+const count = (set, t) => PARTS.reduce((a, n) => a + indices(chars[set][t][n]).length / 3, 0);
+ok('the light player mesh is less than half of the near one', [0, 1].every(t => count('far', t) < count('teams', t) / 2), `${count('teams', 0)} and ${count('far', 0)} triangles`);
+ok('hands are valid', Object.values(chars.hands).every(h => !h || !h.i || sound(h)));
+
+// ---- map props ----
+const map = require('../public/map.js')(), P = map.props, nv = P.pos.length / 3;
+ok('map props have valid numbers', [P.pos, P.nor, P.uv, P.col, P.bake].every(a => a.every(Number.isFinite)));
+ok('map props have valid triangles', P.idx.length % 3 === 0 && P.idx.every(i => i >= 0 && i < nv), `${P.idx.length / 3} triangles`);
+ok('small edge groups are in order and inside the list', P.fine.every(([a, b], i) => a <= b && b <= P.idx.length && (!i || a >= P.fine[i - 1][1])));
+
+// ---- baked light must match the map. The engine reads three blocks of rows, 1024 points in a row: props, then smoke, then 208 x 48 light probes ----
+const png = fs.readFileSync(path.join(pub, 'vtx.png')), W = png.readUInt32BE(16), H = png.readUInt32BE(20);
+const rows = Math.ceil((nv + map.smoke.length + 208 * 48) / 1024);
+ok('baked light fits this map (if not, bake again: see README)', W === 1024 && H === rows * 3, `${H} rows, ${rows * 3} expected`);
+
+// ---- browsers round the last digit of Math.hypot in different ways; the number of points must not depend on it ----
+const buildMap = require(process.env.MAP_JS || '../public/map.js'), hypot = Math.hypot, sizes = [1 - 2e-16, 1, 1 + 3e-16].map(k => { Math.hypot = (...a) => hypot(...a) * k; const m = buildMap(); return [m.world.pos.length, m.props.pos.length, m.props.idx.length].join(); });
+Math.hypot = hypot;
+ok('the map has the same number of points on every computer', new Set(sizes).size === 1, [...new Set(sizes)].join(' or '));
+
+// ---- browsers keep the points as 32-bit numbers; phones also leave out the soft edges, and must still find the light of each point ----
+const LISTS = ['pos', 'nor', 'uv', 'col', 'mat', 'idx'], same = (a, b) => a.length === b.length && a.every((v, i) => Math.fround(v) === b[i]), slim = buildMap({ compact: true }), phone = buildMap({ coarse: true }).props;
+ok('the browser map has the same points and triangles', ['world', 'props'].every(s => LISTS.every(k => same(map[s][k], slim[s][k]))) && slim.props.count === nv);
+const inFine = new Uint8Array(P.idx.length); for (const [a, b] of P.fine) inFine.fill(1, a, b);
+ok('the phone map has all triangles except the soft edges', phone.count === nv && same(P.idx.filter((_, i) => !inFine[i]), phone.idx.map(i => phone.vid[i])), `${phone.vid.length} of ${nv} points`);
+ok('each point of the phone map knows its number in the full map', phone.vid.every((v, i) => [0, 1, 2].every(k => Math.fround(P.pos[v * 3 + k]) === phone.pos[i * 3 + k])));
+
+// ---- the server skips the visible props; everything it plays with must be the same as in the browser ----
+const lean = buildMap({ solidOnly: true }), rest = m => JSON.stringify({ ...m, props: 0 });
+ok('the server map has the same walls, cover and places', rest(lean) === rest(map) && lean.colliders.length > 100);
+ok('the server map keeps no props', lean.props.pos.length === 0 && lean.props.idx.length === 0);
+
+// ---- hands and loose gun parts: start and end at rest, never jump from one picture to the next ----
+{ const { pose } = require('../public/moves.js'), zero = v => !v || v.every(e => Math.abs(e) < 1e-6);
+  for (const w of ['carbine', 'shotgun', 'sniper', 'pistol']) {
+    const rest = p => zero(p.gun) && zero(p.left) && zero(p.right) && zero(p.mag) && Math.abs(p.slide) < 1e-6, flat = p => [...p.gun, ...p.left, ...p.right, p.slide];
+    let jump = 0; const step = (a, b) => { flat(a).forEach((v, i) => { jump = Math.max(jump, Math.abs(v - flat(b)[i])); }); };
+    for (let i = 0; i < 1000; i++) { step(pose(w, i / 1000, 9), pose(w, (i + 1) / 1000, 9)); step(pose(w, 0, i / 500), pose(w, 0, (i + 1) / 500)); }
+    ok(`${w}: hands start and end at rest`, rest(pose(w, 0, 9)) && rest(pose(w, .00001, 9)) && rest(pose(w, .99999, 9)) && rest(pose(w, 1, 9)));
+    ok(`${w}: no jump in a movement`, jump < .012, `largest step ${jump.toFixed(4)}`);
+  } }
+
+// ---- the page loads each script it needs, in the right order ----
+const html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8'), order = ['dress.js', 'map.js', 'pack.js', 'post.js', 'engine.js', 'guns.js', 'moves.js', 'gait.js', 'models.js'].map(f => html.indexOf(`src="${f}"`));
+ok('page loads the scripts in order', order.every((p, i) => p > 0 && (!i || p > order[i - 1])));
+process.exit(bad ? 1 : 0);
