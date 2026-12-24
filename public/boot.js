@@ -1,0 +1,15 @@
+// Remembers how far the page got, so a phone that closed the page tells us where, and the page does not load itself again and again.
+// A normal goodbye clears the note. A browser that stops the page gives no goodbye, so the note stays.
+const createBoot = (store, key = 'czuczor-start') => {
+  const io = f => { try { return f(); } catch (e) { return null; } }; // private windows can refuse storage: then there is simply no note
+  const NAMES = { map: 'the map', engine: 'the lights', players: 'the players and guns', pictures: 'the pictures', menu: 'the menu', match: 'the match' };
+  const failed = io(() => store.getItem(key)); let now = null, away = false;
+  const write = () => { if (now) io(() => away ? store.removeItem(key) : store.setItem(key, now)); }; // before the first step, the note of the last visit must stay
+  return {
+    failed: failed && NAMES[failed] ? failed : null, where: NAMES[failed] || null,
+    step(s) { now = s; write(); },
+    hidden(on) { away = on; write(); }, // a page in the background may be closed at any time, and that is no fault
+    clear() { now = null; io(() => store.removeItem(key)); }
+  };
+};
+if (typeof module !== 'undefined') module.exports = createBoot;

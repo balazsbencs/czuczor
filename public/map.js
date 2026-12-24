@@ -5,9 +5,10 @@
 const dress = typeof module !== 'undefined' ? require('./dress.js') : dressMap;
 // opt.solidOnly: for the server. Builds the same walls, cover and places, but keeps no visible props, which are about 100 MB of numbers
 // opt.compact: for the browser. Keeps the points as 32-bit numbers and leaves out `bake`, which only the light baker needs. Phones stop a page that needs too much memory
+// opt.bare: with coarse. Also leaves out what dress.js adds, for a phone that could not load the rest
 // opt.coarse: compact, and without the soft edges of props. `vid` then holds the number that each kept point has in the full map, to find its baked light
-const growList = Type => { // a typed array that grows; it can only be written with push() until done(). While `off`, it counts numbers but does not keep them
-  let a = new Type(1 << 16), n = 0; const L = { length: 0, off: false, push(...v) { L.length += v.length; if (L.off) return L.length; if (n + v.length > a.length) { const b = new Type(Math.max(Math.ceil(a.length * 1.5), n + v.length)); b.set(a); a = b; } for (const e of v) a[n++] = e; return L.length; }, kept: () => n, done: () => a.slice(0, n) };
+const growList = (Type, room = 1 << 16) => { // a typed array that grows; it can only be written with push() until done(). While `off`, it counts numbers but does not keep them
+  let a = new Type(room), n = 0; const L = { length: 0, off: false, push(...v) { L.length += v.length; if (L.off) return L.length; if (n + v.length > a.length) { const b = new Type(Math.max(Math.ceil(a.length * 1.5), n + v.length)); b.set(a); a = b; } for (const e of v) a[n++] = e; return L.length; }, kept: () => n, done: () => n > a.length * .8 ? a.subarray(0, n) : a.slice(0, n) }; // a second copy only if much room is left over
   return L;
 };
 function closeGaps(props, runs) { // runs: [number in the full map, number here] at the start of each kept part
@@ -31,8 +32,8 @@ function buildMap(opt = {}) {
   const panes = [], colliders = [], lights = [], shafts = [], smoke = [], fires = [], decals = [], sites = [];
 
   const POINTS = ['pos', 'nor', 'uv', 'col', 'mat', 'idx'];
-  const compact = opt.compact || opt.coarse, runs = [[0, 0]], keepEdges = on => { if (!opt.coarse) return; for (const k of POINTS) props[k].off = !on; if (on) runs.push([props.mat.length, props.mat.kept()]); };
-  if (compact) for (const s of [world, props]) { for (const k of POINTS) s[k] = growList(k == 'idx' ? Uint32Array : Float32Array); s.bake.push = () => 0; }
+  let bare = false; const compact = opt.compact || opt.coarse, runs = [[0, 0]], PER = { pos: 3, nor: 3, uv: 2, col: 3, mat: 1, idx: 2.7 }, ROOM = 95e4 /* points on a phone: with enough room at once, no old copies are left behind as garbage */, keepEdges = (on, all = false) => { if (!opt.coarse || (bare && !all)) return; for (const k of POINTS) props[k].off = !on; if (on) runs.push([props.mat.length, props.mat.kept()]); };
+  if (compact) for (const s of [world, props]) { for (const k of POINTS) s[k] = growList(k == 'idx' ? Uint32Array : Float32Array, opt.coarse && !opt.bare && s === props ? ROOM * PER[k] | 0 : undefined); s.bake.push = () => 0; }
   if (opt.solidOnly) for (const k in props) props[k].push = () => 0;
   // how many pieces of length seg fill L. The small margin matters: Math.hypot differs in the last digit between Node and browsers, and one
   // extra piece moves every later point away from its baked light
@@ -396,6 +397,7 @@ function buildMap(opt = {}) {
   const pools = [[808, 296, 4.2], [1228, 440, 4.6], [1945, 335, 4.4], [1060, 440, 2.8], [1489, 352, 2], [258, 340, 4], [700, 385, 3.4], [1390, 396, 3.6], [1590, 398, 3], [1150, 392, 2.6], [1800, 385, 4], [2040, 380, 3], [520, 372, 3], [905, 385, 3], [1640, 480, 2.6], [1000, 180, 5], [700, 190, 4.5], [1290, 160, 5], [1660, 210, 4.5], [1830, 180, 5], [2090, 190, 4]].map(p => [X(p[0]), Z(p[1]), p[2] * 1.32]);
   const rain = [[755, 243, 860, 300], [1205, 425, 1300, 482], [1905, 268, 1985, 340], [1035, 432, 1085, 480], [225, 300, 290, 380], [1478, 330, 1500, 372]].map(q => [X(q[0]) + .3, Z(q[1]) + .3, X(q[2]) - .3, Z(q[3]) - .3]);
   const drips = [[700, 385], [1390, 396], [1590, 398], [1150, 392], [1800, 385], [2040, 380], [520, 372], [905, 385], [1640, 480], [1330, 398], [780, 395]].map(p => [X(p[0]) + rr(-.8, .8), Z(p[1]) + rr(-.6, .6)]);
+  if (opt.bare) { bare = true; keepEdges(false, true); }
   if (!opt.solidOnly) dress({ marks, props, decals, roofHoles, H, box, cyl, chunk, cable, M, C, X, Z, R, rr, pick }); // last, so the random numbers above stay the same
   props.count = props.pos.length / 3; if (compact) for (const s of [world, props]) for (const k of POINTS) s[k] = s[k].done();
   // sites and spawns, plan px rectangles

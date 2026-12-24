@@ -7,11 +7,12 @@ function createModels(E, data) {
   const KEYS = { p: ['position', 3], n: ['normal', 3], u: ['uv', 2], c: ['color', 3], m: ['mat', 1], b: ['bone', 1] };
   const col = () => ({ p: [], n: [], u: [], c: [], m: [], b: [], i: [] }), pack = k => { const o = {}; for (const a in KEYS) o[a] = new Float32Array(k[a]); o.i = new Uint32Array(k.i); return o; };
   const boned = (k, bone) => pack({ ...k, b: Array(k.m.length).fill(bone) });
+  const drop = function () { this.array = null; }; // the graphics card has its own copy
   function join(...ks) { // several packed meshes -> one geometry
     const g = new T.BufferGeometry(), nv = ks.reduce((s, k) => s + k.m.length, 0);
     for (const a in KEYS) { const [name, size] = KEYS[a], A = new Float32Array(nv * size); let o = 0; for (const k of ks) { A.set(k[a], o); o += k[a].length; } g.setAttribute(name, new T.BufferAttribute(A, size)); }
     g.setAttribute('luv', new T.BufferAttribute(new Float32Array(nv * 2), 2)); const I = new Uint32Array(ks.reduce((s, k) => s + k.i.length, 0)); let o = 0, b = 0; for (const k of ks) { for (let i = 0; i < k.i.length; i++) I[o + i] = k.i[i] + b; o += k.i.length; b += k.m.length; }
-    g.setIndex(new T.BufferAttribute(I, 1)); return g;
+    g.setIndex(new T.BufferAttribute(I, 1)); g.computeBoundingSphere(); /* three.js asks for it later, when the points are gone */ for (const a of [g.index, ...Object.values(g.attributes)]) a.onUpload(drop); return g;
   }
   // ---- sculpted parts ----
   const b64 = (s, C) => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new C(a.buffer); };
@@ -22,16 +23,18 @@ function createModels(E, data) {
     for (let t = 0; t < I.length; t += 3) { const s = [0, 1, 2].map(j => Math.abs(d.n[I[t] * 3 + j] + d.n[I[t + 1] * 3 + j] + d.n[I[t + 2] * 3 + j])), ax = s[0] > s[1] && s[0] > s[2] ? 0 : s[1] > s[2] ? 1 : 2, a = vert(I[t], ax), b = vert(I[t + 1], ax), c = vert(I[t + 2], ax); mx > 0 ? k.i.push(a, b, c) : k.i.push(a, c, b); }
   }
   // ---- players: one mesh, twelve bones: 0 torso 1 head 2/3 upper arm R/L 4/5 forearm R/L 6/7 thigh R/L 8/9 shin R/L 10 gun 11 its magazine. gait.js moves them ----
+  const NEAR = E.low ? 'far' : 'teams'; // Light shows only the light mesh, so it never builds the other one
   const GUNS3 = createGuns(T), GI = GUNS3.info, bodies = {}, soldGeo = {}, LIMBS = [['torso', 0], ['head', 1], ['uarm', 2], ['uarm', 3, -1], ['farm', 4], ['farm', 5, -1], ['thigh', 6], ['thigh', 7, -1], ['shin', 8], ['shin', 9, -1]];
   const body = (t, far) => bodies[t + far] || (bodies[t + far] = (k => { for (const [n, b, s] of LIMBS) part(k, data[far][t][n], b, s); return pack(k); })(col()));
   const held = {}; for (const w in GI) { const g = GUNS3.lo[w]; held[w] = pack({ ...g, b: Array.from(g.b, b => b == 2 ? 11 : 10) }); }
   function soldierGeo(t, w, far) { const id = t + w + far; if (!soldGeo[id]) { soldGeo[id] = join(body(t, far), held[w]); soldGeo[id].boundingSphere = new T.Sphere(new T.Vector3(0, .9, 0), 1.5); } return soldGeo[id]; }
-  for (const t of [0, 1]) for (const w in GI) for (const far of ['teams', 'far']) soldierGeo(t, w, far); // all at load, none in the middle of a fight
+  for (const t of [0, 1]) for (const w in GI) for (const far of NEAR == 'far' ? ['far'] : ['teams', 'far']) soldierGeo(t, w, far); // all at load, none in the middle of a fight
+  for (const L of [bodies, held]) for (const k in L) delete L[k]; // they are inside the finished meshes now
   const v = () => new T.Vector3(), q4 = () => new T.Quaternion(), DOWN = new T.Vector3(0, -1, 0), tmp = { a: v(), b: v(), c: v(), d: v(), e: v(), f: v(), q: q4(), q2: q4(), m: new T.Matrix4(), one: new T.Vector3(1, 1, 1) };
   const basis = new T.Matrix4();
   function soldier(team, weapon) {
-    const uB = { value: [...Array(12)].map(() => new T.Matrix4()) }, mat = E.mkMat(2, { uB, uTint: { value: new T.Vector3(...TEAM[team].col) } }), sm = E.shMat(uB), mesh = new T.Mesh(soldierGeo(team, weapon, 'teams'), mat); E.dyn.add(mesh);
-    const S = { mesh, mat, sm, team, weapon, far: 'teams' }, B = uB.value, body = GAIT.animator(T, B, GI, w => typeof GUNS === 'undefined' ? 2 : GUNS[w].reload); S.motion = body.st; S.shoot = () => { body.st.kick = 1; };
+    const uB = { value: [...Array(12)].map(() => new T.Matrix4()) }, mat = E.mkMat(2, { uB, uTint: { value: new T.Vector3(...TEAM[team].col) } }), sm = E.shMat(uB), mesh = new T.Mesh(soldierGeo(team, weapon, NEAR), mat); E.dyn.add(mesh);
+    const S = { mesh, mat, sm, team, weapon, far: NEAR }, B = uB.value, body = GAIT.animator(T, B, GI, w => typeof GUNS === 'undefined' ? 2 : GUNS[w].reload); S.motion = body.st; S.shoot = () => { body.st.kick = 1; };
     const dress = (w, far) => { if (w == S.weapon && far == S.far) return; S.weapon = w; S.far = far; mesh.geometry = soldierGeo(team, w, far); };
     S.set = w => dress(w, S.far);
     S.lite = on => { mesh.geometry = soldierGeo(team, S.weapon, on ? 'far' : S.far); }; // for shadows and reflections, which are too coarse to show more
@@ -58,6 +61,7 @@ function createModels(E, data) {
     const L = GI[w].L, M = new T.Matrix4(), e = new T.Euler(); M.makeRotationFromEuler(e.set(.42, .16, -1.42, 'YXZ')).setPosition(.030, -.046, .052); part(k, data.hands.grip, 4, -1, M);
     if (w == 'pistol') M.makeRotationFromEuler(e.set(.42, -.42, 1.75, 'YXZ')).setPosition(-.038, -.052, .050); else M.makeRotationFromEuler(e.set(.50, -.62, 2.55, 'YXZ')).setPosition(L[0] - .030, L[1] - .030, L[2] + .055); part(k, data.hands.hold, 1, 1, M);
     const m = new T.Mesh(join(pack(GUNS3.hi[w]), pack(k)), vmMat[0]); m.frustumCulled = false; m.renderOrder = -1; const h = new T.Group(); h.add(m); if (w == 'carbine') { const d = new T.Mesh(new T.PlaneGeometry(.0352, .0344), dotMat); d.position.set(0, .0864, -.040); d.renderOrder = 9; h.add(d); } h.visible = false; view.add(h); VM[w] = { h, m }; }
+  for (const L of [data, GUNS3.hi, GUNS3.lo]) for (const k in L) delete L[k]; // about 60 MB of raw lists that are inside the finished meshes now
   const HIP = { carbine: [.112, -.142, -.300], shotgun: [.112, -.136, -.310], sniper: [.118, -.172, -.315], pistol: [.092, -.112, -.400] };
   let cur = 'carbine', bobT = 0; const st = { ads: 0, kick: 0, rise: 0, sway: [0, 0], draw: 1, shot: 9, land: 0, air: false };
   function placeView(o, dt) { // o: {weapon, team, ads, speed, reload 0..1, dYaw, dPitch, air}
