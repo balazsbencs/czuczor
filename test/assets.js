@@ -41,12 +41,17 @@ ok('each point of the phone map knows its number in the full map', phone.vid.eve
   ok('the map with fewer objects is a part of the phone map', n < full.props.vid.length * .8 && B.count === nv && B.vid.every((v, i) => [0, 1, 2].every(k => Math.fround(P.pos[v * 3 + k]) === B.pos[i * 3 + k])) && B.idx.every(i => i < n), `${n} points`);
   ok('it has the same walls, cover and places', JSON.stringify({ ...bare, props: 0, world: 0, decals: 0 }) === JSON.stringify({ ...full, props: 0, world: 0, decals: 0 })); }
 
+// ---- once the graphics card has the map, the page must be able to forget it: phones have little memory ----
+{ require('v8').setFlagsFromString('--expose-gc'); const gc = require('vm').runInNewContext('gc'), used = () => { gc(); gc(); return process.memoryUsage().arrayBuffers / 1048576; };
+  for (const o of [{ coarse: true }, { compact: true }]) { const before = used(), m = buildMap(o), full = used() - before; for (const s of [m.world, m.props]) for (const k of [...LISTS, 'bake', 'vid']) s[k] = null; const left = used() - before; ok(`${Object.keys(o)[0]} map: nothing stays after the engine lets go`, full > 30 && left < 5 && typeof m.X === 'function', `${full.toFixed(0)} MB, then ${left.toFixed(0)} MB`); } }
+
 // ---- a page that the phone closed must say so, and must not start again by itself ----
 { const createBoot = require('../public/boot.js'), mem = {}, store = { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }, removeItem: k => { delete mem[k]; } };
   const a = createBoot(store); a.step('pictures'); const b = createBoot(store); ok('a closed page is noticed, with its step', !a.failed && b.failed === 'pictures' && !!b.where);
   b.step('menu'); b.hidden(true); ok('a normal goodbye leaves no note', !createBoot(store).failed); b.hidden(false); ok('the note is back after a return to the page', createBoot(store).failed === 'menu');
   const c = createBoot(store); c.hidden(false); c.hidden(true); c.hidden(false); ok('the note stays until a new start, also when the page only shows', createBoot(store).failed === 'menu');
-  b.clear(); ok('no note after an error message', !createBoot(store).failed); ok('works without storage', !createBoot({ getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } }).failed); }
+  { const wait = [], d = createBoot(store, 'czuczor-start', f => wait.push(f)); d.step('menu'); ok('a crash right after the menu opens is noticed', createBoot(store).failed === 'menu'); d.step('match'); wait[0](); ok('the menu timer does not clear the note of a match', createBoot(store).failed === 'match'); wait[1](); ok('no note after calm seconds, so a swipe is no crash', !createBoot(store).failed); }
+  b.step('menu'); b.clear(); ok('no note after an error message', !createBoot(store).failed); ok('works without storage', !createBoot({ getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } }).failed); }
 
 // ---- the server skips the visible props; everything it plays with must be the same as in the browser ----
 const lean = buildMap({ solidOnly: true }), rest = m => JSON.stringify({ ...m, props: 0 });

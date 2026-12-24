@@ -403,6 +403,8 @@ function buildMap(opt = {}) {
   // sites and spawns, plan px rectangles
   sites.push({ id: 'A', r: [745, 235, 890, 330] }, { id: 'B', r: [1180, 420, 1330, 505] });
   const spawns = { def: [445, 366], att: [2130, 400], defR: [408, 326, 482, 406], attR: [2092, 345, 2172, 500] };
-  return { SX, SZ, OX, OY, H, X, Z, world, props: opt.coarse ? closeGaps(props, runs) : props, glass, panes, colliders, lights, shafts, smoke, fires, decals, sites, spawns, sunD, M, areas, roofHoles, pools, rain, drips };
+  // X and Z keep everything in this function alive, so the lists of the phone must not stay in `props`: that was 54 MB for the whole visit
+  const seen = opt.coarse ? closeGaps(props, runs) : props; if (opt.coarse) for (const k of POINTS) props[k] = null;
+  return { SX, SZ, OX, OY, H, X, Z, world, props: seen, glass, panes, colliders, lights, shafts, smoke, fires, decals, sites, spawns, sunD, M, areas, roofHoles, pools, rain, drips };
 }
 if (typeof module !== 'undefined') module.exports = buildMap;
