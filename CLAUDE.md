@@ -18,7 +18,7 @@ Teams "On-call" and "Contractors", the four weapons and their numbers, paper ins
 - Fixed on 24 December: nobody carried the bomb in the first round, and bots could walk into a wall for up to a minute after a fight.
 
 ## Not tested
-- Frame rate on an office laptop. This is still the biggest unknown. Only one computer was measured (Apple M2 Pro, 24 December 2026, time for one frame at six fixed cameras, window 1512 x 860). High about 12 ms, Auto about 10 ms at full resolution; the first version needs 4.6 ms. Phone picture (852 x 393) drawn on the same computer: 3.8 ms, 3.0 ms at the lowest resolution, first version 1.8 ms. A real phone is much slower.
+- Frame rate on an office laptop. This is still the biggest unknown. Only one computer was measured (Apple M2 Pro, 24 December 2026, time for one frame at six fixed cameras, window 1512 x 860). High about 12 ms, Auto about 10 ms at full resolution; the first version needs 4.6 ms. Phone picture (852 x 393) drawn on the same computer: 3.8 ms, about 3.0 ms at the lowest resolution, first version 1.8 ms. A real phone is much slower.
 - The Docker image was never built and the Kubernetes files were never applied. Image and host name in k8s/czuczor.yaml are placeholders.
 - Real network latency, and more than two people at once.
 - Phones other than his iPhone. On 24 December 2026 iOS Safari reloaded the page again and again there (too much memory). After the memory and sharpness work below he confirmed, with the game as a home screen app: it loads and is playable. Keep the memory peak and the Light frame time at that level.
@@ -44,6 +44,7 @@ Does it run smoothly on an office laptop? Does shooting feel right, are bots too
 - Players and your own gun get a weak fill light in dark places (`low` in `engine.js`). It changes how easy players are to see: check both teams with it.
 - `public/gait.js` moves the other players. The neck has a fixed place and the hip hangs below it, so the drawn head stays within 5 cm of its hit zone in `sim.js`. `test/people.js` checks that, foot slide (before: 2.3 m/s on the floor) and falls. If you change hit heights in `sim.js`, change `NECK` and `NECK_CROUCH` too. Bone 11 is the magazine.
 - Carpet and woven cloth (`m` 1 and 8) must not get the sharper texture levels (`crisp`): the fine grid turns into rings.
+- The shape of the smoke has a fixed seed in `engine.js` (1229683). Before, it came from the number of map points, so each new prop changed all haze, and once it hid distant players outdoors.
 - GitHub Pages serves `public/` as plain files below `/czuczor/`: use relative paths only. `tools/site.sh` puts all files of a version in one folder and points `index.html` to it with `<base>`, because Pages lets browsers keep files for some minutes. Without that, a phone could load a new `map.js` with an old `vtx.png`. Pages must be switched on in the repository settings (Source: GitHub Actions).
 - Players have two meshes (`teams` near, `far` past 9 m). The shadow and mirror passes always use the far one.
 - `test/assets.js` finds baked light with the wrong number of rows. It cannot find a map change that keeps the same number of points.
