@@ -15,7 +15,7 @@ Mesh = tuple  # points, triangles and what belongs to them
 FAR = 9.0
 V = lambda *a: np.array(a, np.float32)
 
-# palette: colour, material (15 cloth, 16 gun metal, 17 camouflage, 8 fabric, 5 plastic, 14 glass, 4 glow); 100 + n takes the team tint
+# palette: colour, material (15 cloth, 16 gun metal, 17 camouflage, 8 fabric, 5 plastic, 14 glass, 4 glow, 18 skin); 100 + n takes the team tint
 _P = dict(
     CAMO=([0.150, 0.142, 0.118], 17),
     WORK=([0.105, 0.098, 0.085], 15),
@@ -37,7 +37,9 @@ _P = dict(
     LED=([1.0, 0.86, 0.62], 4),
     HOSE=([0.020, 0.021, 0.023], 5),
     LEATHER=([0.200, 0.105, 0.048], 15),
-    SKIN=([0.36, 0.215, 0.150], 5),
+    SKIN=([0.36, 0.215, 0.150], 18),
+    HAIR=([0.060, 0.038, 0.024], 18),
+    LIP=([0.270, 0.125, 0.095], 18),
 )
 NAMES = list(_P)
 PAL = list(_P.values())
@@ -147,8 +149,8 @@ def creases(
 
 
 class Field:
-    def __init__(s, lo: Vec, hi: Vec, h: float) -> None:
-        s.h, s.lo = h, V(*lo)
+    def __init__(s, lo: Vec, hi: Vec, h: float, fine: bool = False) -> None:  # fine: the detailed mesh, for desktop browsers only
+        s.h, s.lo, s.fine = h, V(*lo), fine
         n = np.ceil((V(*hi) - s.lo) / h).astype(int) + 1
         s.n = n
         s.P = np.stack(np.meshgrid(*[s.lo[i] + np.arange(n[i]) * h for i in range(3)], indexing="ij"), -1).astype(np.float32)

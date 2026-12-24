@@ -56,7 +56,7 @@ g++ -O3 -march=native -ffast-math -o bake bake.cpp -lpthread
 node export.js 2048 && ./bake 32 170 && python3 encode.py && node plan.js
 ```
 
-The characters are in `sculpt_people.py` and `sculpt_hands.py`, the shape and mesh code is in `sculpt_field.py`, and `sculpt.py` runs them all.
+The characters are in `sculpt_people.py` and `sculpt_hands.py`, extra detail for desktop browsers is in `sculpt_gear.py`, the shape and mesh code is in `sculpt_field.py`, and `sculpt.py` runs them all. It writes `chars.json` (every device) and `chars_near.json` (desktop only).
 
 `python3 textures.py` and `python3 sculpt.py` need numpy, scipy, opencv, scikit-image and fast-simplification.
 Textures, models and sounds are all made by this project. three.js is MIT, ws is MIT.

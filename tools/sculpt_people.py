@@ -1,7 +1,6 @@
 # The two teams. On-call (0): plate carrier, high-cut helmet, headset. Contractors (1): hi-vis waistcoat, hard hat, tool belt.
 # x = right, y = up, -z = forward. Limbs hang straight down from their joint at the origin and are mirrored for the left side.
 import numpy as np
-
 from sculpt_field import *
 from sculpt_field import (
     BLK,
@@ -25,9 +24,27 @@ from sculpt_field import (
     WEB,
     WORK,
 )
+from sculpt_gear import (
+    chin_scarf,
+    dust_mask,
+    face,
+    face_scarf,
+    fine_gaiter,
+    front_contractor,
+    front_oncall,
+    glasses,
+    hair,
+    hat_kit,
+    helmet_harness,
+    helmet_kit,
+    pack_contractor,
+    pack_oncall,
+)
 
-PARTS = ("torso", "head", "uarm", "farm", "thigh", "shin")
-BUDGET = dict(torso=(15000, 3400), head=(11000, 2600), uarm=(2200, 1000), farm=(4200, 950), thigh=(2600, 620), shin=(4200, 900))  # triangles near, far
+PARTS = ("torso", "head", "head2", "uarm", "farm", "thigh", "shin")  # head2: every second player of a team, on desktop
+BUDGET = dict(
+    torso=(27000, 3400), head=(20000, 2600), head2=(22000, 2600), uarm=(3200, 1000), farm=(5600, 950), thigh=(3600, 620), shin=(5600, 900)
+)  # triangles near, far
 SIDES = (-1, 1)
 
 
@@ -47,6 +64,9 @@ def trunk(f: Field, col: int) -> None:
 
 
 def gaiter(f: Field, col: int) -> None:  # scarf bunched round the neck
+    if f.fine:
+        return fine_gaiter(f, col)
+
     def g(P: np.ndarray) -> np.ndarray:
         d = cap(P, (0, 1.44, 0.014), (0, 1.57, 0.004), 0.066, 0.060)
         for y, R, r, t, z in (
@@ -142,6 +162,9 @@ def torso_oncall(f: Field) -> None:
     for a, w, h in ((-1.05, 0.070, 0.100), (1.05, 0.070, 0.100), (-2.05, 0.085, 0.120), (2.05, 0.085, 0.120)):  # belt pouches
         pouch(f, (np.sin(a) * 0.208, 0.955, 0.004 - np.cos(a) * 0.158), (w, h, 0.050), ry=-a)
     pouch(f, (0, 0.960, 0.165), (0.130, 0.095, 0.055), PACK, ry=np.pi)
+    if f.fine:
+        pack_oncall(f)
+        front_oncall(f)
 
 
 def torso_contractor(f: Field) -> None:
@@ -223,6 +246,9 @@ def torso_contractor(f: Field) -> None:
     f.cyl((-0.224, 0.955, 0.020), 0.026, 0.006, 0, BLK)  # tape measure
     pouch(f, (0.120, 0.950, 0.150), (0.100, 0.100, 0.050), LEATHER, ry=np.pi - 0.6)
     f.ring((-0.110, 0.915, 0.160), 0.040, 0.013, 2, STRIP)  # roll of tape
+    if f.fine:
+        pack_contractor(f)
+        front_contractor(f)
 
 
 # ---------- heads ----------
@@ -284,9 +310,9 @@ def skull(f: Field, col: int, amp: float = 0.0025) -> None:
     f.put(lambda P: ell(P, (0, 1.640, -0.098), (0.013, 0.024, 0.018)), col, 0.016, ((0, 1.64, -0.09), 0.04))
 
 
-def head_oncall(f: Field) -> None:
-    skull(f, VEST)
-    goggles(f, BLK, LENS)
+def scarf(f: Field) -> None:
+    if f.fine:
+        return face_scarf(f)
     f.put(
         lambda P: np.maximum(
             smin(ell(P, (0, 1.605, -0.034), (0.073, 0.062, 0.080)), ell(P, (0, 1.636, -0.100), (0.018, 0.024, 0.020)), 0.02)
@@ -297,6 +323,18 @@ def head_oncall(f: Field) -> None:
         0.004,
         ((0, 1.60, -0.03), 0.11),
     )  # face scarf
+
+
+def head_oncall(f: Field, second: bool = False) -> None:
+    if second:  # bare face with a beard and shooting glasses, scarf pulled down
+        face(f)
+        hair(f, True)
+        glasses(f, BLK)
+        chin_scarf(f)
+    else:
+        skull(f, VEST)
+        goggles(f, BLK, LENS)
+        scarf(f)
     cut = lambda P: 1.712 - P[..., 1] - np.clip((np.abs(P[..., 2] - 0.012) - 0.050) * 0.9, -0.028, 0.030) + np.clip(-P[..., 2] - 0.075, 0, 1) * 0.55
     dome = lambda P, o=0: ell(P, (0, 1.695, 0.010), (0.113 + o, 0.118 + o, 0.131 + o))
     f.put(lambda P: both(dome(P), cut(P), 0.005), CAMO, 0)
@@ -326,12 +364,21 @@ def head_oncall(f: Field) -> None:
     f.cap((-0.056, 1.604, -0.120), (-0.026, 1.604, -0.130), 0.0075, BLK)  # boom microphone
     f.box((0.122, 1.744, -0.030), (0.017, 0.017, 0.058), BLK, 0.005, 0)
     f.cyl((0.122, 1.744, -0.060), 0.0072, 0.006, 2, LED, rd=0.001)  # helmet lamp
+    if f.fine:
+        helmet_harness(f)
+        helmet_kit(f)
 
 
-def head_contractor(f: Field) -> None:
-    skull(f, WORK)
-    goggles(f, PLA, LENS)
-    respirator(f, HOSE, TINTP)
+def head_contractor(f: Field, second: bool = False) -> None:
+    if second:  # bare face with safety glasses and a dust mask
+        face(f)
+        hair(f, False)
+        glasses(f, PLA)
+        dust_mask(f)
+    else:
+        skull(f, WORK)
+        goggles(f, PLA, LENS)
+        respirator(f, HOSE, TINTP)
     dome = lambda P, o=0: ell(P, (0, 1.712, 0.008), (0.119 + o, 0.112 + o, 0.136 + o))
     f.put(lambda P: np.maximum(dome(P), 1.714 - P[..., 1]), TINTP, 0)
     f.put(lambda P: ell(P, (0, 1.716 - 0.0, -0.020), (0.140, 0.0085, 0.176)), TINTP, 0.008, ((0, 1.716, -0.02), (0.15, 0.02, 0.19)))  # brim
@@ -359,7 +406,10 @@ def head_contractor(f: Field) -> None:
         f.put(lambda P: ell(P, (s * 0.090, 1.655, 0.014), (0.016, 0.050, 0.042)), BLK, 0, ((s * 0.09, 1.655, 0.014), 0.06))
         f.cyl((s * 0.134, 1.655, 0.014), 0.014, 0.006, 0, BLK)
         f.line(((s * 0.131, 1.655, 0.014), (s * 0.136, 1.690, 0.012), (s * 0.130, 1.722, 0.010)), 0.0046, MET)
-        f.line(((s * 0.052, 1.600, -0.070), (s * 0.082, 1.625, 0.010), (s * 0.060, 1.640, 0.078)), 0.0045, WEB)
+        if not second:
+            f.line(((s * 0.052, 1.600, -0.070), (s * 0.082, 1.625, 0.010), (s * 0.060, 1.640, 0.078)), 0.0045, WEB)
+    if f.fine:
+        hat_kit(f)
 
 
 # ---------- limbs ----------
@@ -486,12 +536,22 @@ GRID = dict(
 )
 
 
-def part(team: int, name: str, budgets: dict[int, int]) -> dict:
-    f = Field(*GRID[name])
-    if name == "torso":
+FINE = dict(torso=0.0036, head=0.0021, uarm=0.0032, farm=0.0025, thigh=0.0040, shin=0.0029)  # grid step of the detailed mesh
+
+
+def shape(team: int, name: str, fine: bool) -> Field:
+    kind = name.rstrip("2")
+    lo, hi, step = GRID[kind]
+    f = Field(lo, hi, FINE[kind] if fine else step, fine)
+    if kind == "torso":
         (torso_contractor if team else torso_oncall)(f)
-    elif name == "head":
-        (head_contractor if team else head_oncall)(f)
+    elif kind == "head":
+        (head_contractor if team else head_oncall)(f, name == "head2")
     else:
-        dict(uarm=upper_arm, farm=forearm, thigh=thigh, shin=shin)[name](f, team)
-    return finish(f, budgets, dict(torso=(0, 0.95, 0), head=(0, 1.5, 0)).get(name, (0, 0, 0)))
+        dict(uarm=upper_arm, farm=forearm, thigh=thigh, shin=shin)[kind](f, team)
+    return f
+
+
+def part(team: int, name: str, budgets: tuple[int, int]) -> list[dict]:  # the detailed mesh and the light one
+    pivot = {"torso": (0, 0.95, 0), "head": (0, 1.5, 0)}.get(name.rstrip("2"), (0, 0, 0))
+    return [finish(shape(team, name, fine), [tris], pivot)[0] for fine, tris in zip((True, False), budgets)]

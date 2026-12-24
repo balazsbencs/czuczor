@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path'), pub = path.join(__dirname, '..
 let bad = 0; const ok = (name, pass, more = '') => { process.stdout.write(`${pass ? 'ok  ' : 'FAIL'} ${name}${more ? ` (${more})` : ''}\n`); if (!pass) bad++; };
 
 // ---- players and hands ----
-const chars = JSON.parse(fs.readFileSync(path.join(pub, 'chars.json'), 'utf8'));
+const read = f => JSON.parse(fs.readFileSync(path.join(pub, f), 'utf8')), light = read('chars.json'), near = read('chars_near.json'), chars = { ...light, ...near }; // phones read only the first file
 const PARTS = ['torso', 'head', 'uarm', 'farm', 'thigh', 'shin'];
 const bytes = b64 => Buffer.from(b64, 'base64');
 const indices = p => { const b = bytes(p.i); return new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
@@ -67,6 +67,13 @@ ok('the server map keeps no props', lean.props.pos.length === 0 && lean.props.id
     ok(`${w}: hands start and end at rest`, rest(pose(w, 0, 9)) && rest(pose(w, .00001, 9)) && rest(pose(w, .99999, 9)) && rest(pose(w, 1, 9)));
     ok(`${w}: no jump in a movement`, jump < .012, `largest step ${jump.toFixed(4)}`);
   } }
+
+// ---- detailed players (desktop) must fill the same space as the light ones: an edge that you see but cannot hit is unfair ----
+{ const pts = q => { const b = Buffer.from(q.p, 'base64'), a = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); return Array.from(a, v => v / 25000); };
+  const size = q => { const p = pts(q), o = [9, 9, 9, -9, -9, -9]; p.forEach((v, i) => { o[i % 3] = Math.min(o[i % 3], v); o[3 + i % 3] = Math.max(o[3 + i % 3], v); }); return o; }; let grow = 0, where = '';
+  for (const t of [0, 1]) for (const [n, q] of [...Object.entries(near.teams[t]), ['head2', near.far2[t].head2]]) { const a = size(q), b = size(chars.far[t][n == 'head2' ? 'head' : n]); a.forEach((v, i) => { const g = i < 3 ? b[i] - v : v - b[i]; if (g > grow) { grow = g; where = `${n} of team ${t}`; } }); }
+  ok('detailed players are not larger than the light ones', grow < .012, `${(grow * 1000).toFixed(1)} mm, ${where}`);
+  ok('each team has a second head, near and far', [0, 1].every(t => near.teams[t].head2 && near.far2[t].head2)); ok('phones do not get the detailed players', !light.teams && !light.far2); }
 
 // ---- the page loads each script it needs, in the right order ----
 const html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8'), order = ['boot.js', 'dress.js', 'map.js', 'pack.js', 'post.js', 'engine.js', 'guns.js', 'moves.js', 'gait.js', 'models.js'].map(f => html.indexOf(`src="${f}"`));

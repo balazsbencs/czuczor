@@ -25,19 +25,22 @@ function createModels(E, data) {
   // ---- players: one mesh, twelve bones: 0 torso 1 head 2/3 upper arm R/L 4/5 forearm R/L 6/7 thigh R/L 8/9 shin R/L 10 gun 11 its magazine. gait.js moves them ----
   const NEAR = E.low ? 'far' : 'teams'; // Light shows only the light mesh, so it never builds the other one
   const GUNS3 = createGuns(T), GI = GUNS3.info, bodies = {}, soldGeo = {}, LIMBS = [['torso', 0], ['head', 1], ['uarm', 2], ['uarm', 3, -1], ['farm', 4], ['farm', 5, -1], ['thigh', 6], ['thigh', 7, -1], ['shin', 8], ['shin', 9, -1]];
-  const body = (t, far) => bodies[t + far] || (bodies[t + far] = (k => { for (const [n, b, s] of LIMBS) part(k, data[far][t][n], b, s); return pack(k); })(col()));
+  const LOOKS = data.far2 ? 2 : 1; // heads per team
+  const shape = (t, far, n, look) => n == 'head' && look ? (far == 'far' ? data.far2 : data.teams)[t].head2 : data[far][t][n];
+  const body = (t, far, look) => bodies[t + far + look] || (bodies[t + far + look] = (k => { for (const [n, b, s] of LIMBS) part(k, shape(t, far, n, look), b, s); return pack(k); })(col()));
   const held = {}; for (const w in GI) { const g = GUNS3.lo[w]; held[w] = pack({ ...g, b: Array.from(g.b, b => b == 2 ? 11 : 10) }); }
-  function soldierGeo(t, w, far) { const id = t + w + far; if (!soldGeo[id]) { soldGeo[id] = join(body(t, far), held[w]); soldGeo[id].boundingSphere = new T.Sphere(new T.Vector3(0, .9, 0), 1.5); } return soldGeo[id]; }
-  for (const t of [0, 1]) for (const w in GI) for (const far of NEAR == 'far' ? ['far'] : ['teams', 'far']) soldierGeo(t, w, far); // all at load, none in the middle of a fight
+  function soldierGeo(t, w, far, look = 0) { const id = t + w + far + look; if (!soldGeo[id]) { soldGeo[id] = join(body(t, far, look), held[w]); soldGeo[id].boundingSphere = new T.Sphere(new T.Vector3(0, .9, 0), 1.5); } return soldGeo[id]; }
+  for (const t of [0, 1]) for (const w in GI) for (const far of NEAR == 'far' ? ['far'] : ['teams', 'far']) for (let look = 0; look < LOOKS; look++) soldierGeo(t, w, far, look); // all at load, none in the middle of a fight
   for (const L of [bodies, held]) for (const k in L) delete L[k]; // they are inside the finished meshes now
   const v = () => new T.Vector3(), q4 = () => new T.Quaternion(), DOWN = new T.Vector3(0, -1, 0), tmp = { a: v(), b: v(), c: v(), d: v(), e: v(), f: v(), q: q4(), q2: q4(), m: new T.Matrix4(), one: new T.Vector3(1, 1, 1) };
   const basis = new T.Matrix4();
-  function soldier(team, weapon) {
-    const uB = { value: [...Array(12)].map(() => new T.Matrix4()) }, mat = E.mkMat(2, { uB, uTint: { value: new T.Vector3(...TEAM[team].col) } }), sm = E.shMat(uB), mesh = new T.Mesh(soldierGeo(team, weapon, NEAR), mat); E.dyn.add(mesh);
+  function soldier(team, weapon, id = 0) {
+    const look = (id >> 1) % LOOKS;
+    const uB = { value: [...Array(12)].map(() => new T.Matrix4()) }, mat = E.mkMat(2, { uB, uTint: { value: new T.Vector3(...TEAM[team].col) } }), sm = E.shMat(uB), mesh = new T.Mesh(soldierGeo(team, weapon, NEAR, look), mat); E.dyn.add(mesh);
     const S = { mesh, mat, sm, team, weapon, far: NEAR }, B = uB.value, body = GAIT.animator(T, B, GI, w => typeof GUNS === 'undefined' ? 2 : GUNS[w].reload); S.motion = body.st; S.shoot = () => { body.st.kick = 1; };
-    const dress = (w, far) => { if (w == S.weapon && far == S.far) return; S.weapon = w; S.far = far; mesh.geometry = soldierGeo(team, w, far); };
+    const dress = (w, far) => { if (w == S.weapon && far == S.far) return; S.weapon = w; S.far = far; mesh.geometry = soldierGeo(team, w, far, look); };
     S.set = w => dress(w, S.far);
-    S.lite = on => { mesh.geometry = soldierGeo(team, S.weapon, on ? 'far' : S.far); }; // for shadows and reflections, which are too coarse to show more
+    S.lite = on => { mesh.geometry = soldierGeo(team, S.weapon, on ? 'far' : S.far, look); }; // for shadows and reflections, which are too coarse to show more
     S.pose = (p, dt) => { // p: see gait.js
       const away = Math.hypot(p.x - E.cam.position.x, p.z - E.cam.position.z) * E.cam.fov / 72; dress(S.weapon, E.low || away > LOD_FAR + (S.far == 'far' ? -1 : 1) ? 'far' : 'teams'); // zoomed in counts as close
       mesh.position.set(p.x, p.y, p.z); mesh.updateMatrixWorld(true); body.pose(p, dt, S.weapon);

@@ -38,10 +38,10 @@ const FS_WORLD = G_COMMON + G_ENV + `
 layout(location=0) out highp vec4 oC;
 uniform float uDeep,uMode,uInFog,uWater,uTorch,uFogD,uGlow; uniform sampler2D tDay,tFx,tDir,tRefl,tWet,tShadow; uniform sampler2DArray tCol,tNor; uniform vec3 uCam,uDir,uFog,uSunD; uniform vec2 uRes; uniform vec4 uDL[${NDL}]; uniform vec3 uDC[${NDL}]; uniform vec4 uRip[${NRIP}]; uniform mat4 uShM; uniform float uClipY;
 in vec3 vP,vN,vC,vL,vDr; in vec2 vUv,vLuv; flat in float vM; flat in int vEP; in float vD;
-const float LAY[18]=float[18](0.,1.,0.,3.,7.,7.,2.,3.,8.,9.,9.,5.,6.,3.,7.,11.,3.,11.);
-const float SCL[18]=float[18](.5,1.,.5,.9,1.,.8,.42,.55,3.2,1.2,3.,1.,.83,1.4,1.,6.,2.2,6.);
-const float RGH[18]=float[18](.78,.95,.82,.42,1.,.42,.85,.45,.92,.88,.9,.9,.30,.5,.12,.84,.34,.86);
-const float F0A[18]=float[18](.035,.02,.035,.30,0.,.05,.04,.22,.03,.03,.03,.03,.06,.25,.07,.035,.38,.03);
+const float LAY[19]=float[19](0.,1.,0.,3.,7.,7.,2.,3.,8.,9.,9.,5.,6.,3.,7.,11.,3.,11.,0.);
+const float SCL[19]=float[19](.5,1.,.5,.9,1.,.8,.42,.55,3.2,1.2,3.,1.,.83,1.4,1.,6.,2.2,6.,1.);
+const float RGH[19]=float[19](.78,.95,.82,.42,1.,.42,.85,.45,.92,.88,.9,.9,.30,.5,.12,.84,.34,.86,.52);
+const float F0A[19]=float[19](.035,.02,.035,.30,0.,.05,.04,.22,.03,.03,.03,.03,.06,.25,.07,.035,.38,.03,.028);
 mat3 cotan(vec3 N, vec3 p, vec2 uv){ vec3 a=dFdx(p),b=dFdy(p); vec2 c=dFdx(uv),d=dFdy(uv); vec3 q=cross(b,N),r=cross(N,a); vec3 T=q*c.x+r*d.x,B=q*c.y+r*d.y; float m=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-20)); return mat3(T*m,B*m,N); }
 vec3 bump(vec3 N, vec3 p, float h){ vec3 a=dFdx(p),b=dFdy(p); vec3 r1=cross(b,N),r2=cross(N,a); float det=dot(a,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); return normalize(abs(det)*N-g); }
 float cl(vec2 p){ return texture(tCloud,p).r; }
@@ -78,7 +78,11 @@ void main(){
   else if(m==1){ float pile=cl(vUv*2.3+.17),tuft=cl(vUv*vec2(9.1,7.7)); c*=mix(vec3(dot(tc,vec3(.33))),tc,.6)*mix(1.,.62+.76*tuft,smoothstep(9.,2.,vD))*(.80+.40*pile); nt.xy=nt.xy*.7+(vec2(tuft,pile)-.5)*.5; c*=mix(.42,1.08,smoothstep(.18,.62,a1)); c=mix(c,c*vec3(.10,.085,.075),smoothstep(.70,.84,a2*.45+a1*.6)); }
   else if(worn&&(m==15||m==17)){ // cloth: weave up close, soft dirt from afar, printed camouflage
     if(m==17){ float k1=cl(vUv*vec2(1.5,2.1)+.13),k2=cl(vUv*vec2(2.3,3.1)+vec2(.61,.27)),k3=cl(vUv*vec2(3.0,4.4)+.43); c=mix(c,c*vec3(.62,.64,.62),smoothstep(.50,.53,k1)); c=mix(c,vC*vec3(1.22,1.18,1.08),smoothstep(.56,.585,k2)); c=mix(c,vC*vec3(.40,.41,.42),smoothstep(.62,.64,k3)); }
-    vec3 wc=texture(tCol,vec3(vUv*11.,8.)).rgb*2., wn2=texture(tNor,vec3(vUv*11.,8.)).rgb; c*=mix(vec3(1.),tc,.45)*mix(vec3(1.),wc,.55)*mix(.80,1.06,smoothstep(.15,.7,cl(vUv*.9+.7))); nt.xy=nt.xy*.45+(wn2.xy*2.-1.)*.75; ht=.72+.28*wn2.z; }
+    vec3 wc=texture(tCol,vec3(vUv*11.,8.)).rgb*2., wn2=texture(tNor,vec3(vUv*11.,8.)).rgb; c*=mix(vec3(1.),tc,.45)*mix(vec3(1.),wc,.34)*mix(.80,1.06,smoothstep(.15,.7,cl(vUv*.9+.7))); nt.xy=nt.xy*.45+(wn2.xy*2.-1.)*.55; ht=.72+.28*wn2.z; }
+  else if(worn&&m==18&&vC.r<.07){ // hair: short strands
+    float s1=cl(vec2(vUv.x*47.+cl(vUv*5.)*.5,vUv.y*6.)),s2=cl(vec2(vUv.x*83.,vUv.y*10.+vUv.x*4.)); c*=.62+.55*s1+.35*s2; nt.xy=vec2(s1-s2,(s1-.5)*.3)*.42; ht=.65+.5*s2; rough=.62; }
+  else if(worn&&m==18){ // skin: blotches, pores, a little dirt
+    vec3 pn=texture(tNor,vec3(vUv*23.,2.)).rgb; float q=cl(vUv*3.7+.2),w=cl(vUv*9.+.6); c*=mix(vec3(1.10,.90,.86),vec3(.95,1.03,1.02),smoothstep(.3,.7,q))*mix(.86,1.05,w); c=mix(c,c*vec3(.42,.38,.34),smoothstep(.55,.78,a3*.5+q*.6)*.5); nt.xy=(pn.xy*2.-1.)*.22; ht=1.; rough+=(w-.5)*.22; }
   else if(worn) c*=mix(vec3(1.),tc,.45)*mix(.82,1.06,cl(vUv*1.3+.2));
   else c*=tc*mix(.62,1.08,smoothstep(.1,.75,a1*.4+a2*.6));
   if(worn&&m==16) f0=mix(.075,.46,smoothstep(.03,.33,dot(vC,vec3(.33)))); // black finish hardly mirrors, bare steel does
