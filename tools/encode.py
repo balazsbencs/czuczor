@@ -14,7 +14,7 @@ e=lambda a,m:np.clip(np.sqrt(np.clip(a/m,0,1))*255+rng.random(a.shape,dtype=np.f
 day8,fx8,dir8=e(day,9.),e(fx,5.),np.clip(dr*127.5+127.5+rng.random(dr.shape)-.5,0,255).astype(np.uint8)
 n0=SZ*SZ
 for n,a,q in (('day',day8,93),('fx',fx8,88),('dir',dir8,90)): Image.fromarray(a[:n0].reshape(SZ,SZ,3)).save(f'../public/lm_{n}.webp',quality=q,method=4)
-V=len(d)-n0;W=1024;rows=-(-V//W);o=[]
+V=len(d)-n0;W=2048;rows=-(-V//W);o=[]
 for a in (day8,fx8,dir8): b=np.zeros((rows*W,3),np.uint8);b[:V]=a[n0:];o.append(b.reshape(rows,W,3))
 Image.fromarray(np.concatenate(o,0)).save('../public/vtx.png')
 print('rows',rows,'p99.9',np.percentile(day[::9],99.9,axis=0).round(2),'mean',day.mean(0).round(3),'dirness',np.linalg.norm(dr[::9],axis=1).mean().round(2))

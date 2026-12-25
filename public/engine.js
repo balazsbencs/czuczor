@@ -7,7 +7,7 @@ const G_COMMON = `
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
 uniform sampler2D tVtx,tCloud; uniform float uRows,uProbe0,uTime; uniform vec4 uPB; uniform vec3 mFire,mFlick;
 vec3 lit(vec3 a, vec3 b){ a*=a; b*=b; float fl=.84+.16*sin(uTime*11.)*sin(uTime*7.3+1.)+.06*sin(uTime*23.); float k=fract(uTime*.31); float bz=(k<.10||(k>.16&&k<.19)||(k>.52&&k<.55))?.2:1.; return a*9.+mFire*b.r*5.*fl+mFlick*b.g*5.*bz; }
-void vtxLight(int id, out vec3 L, out vec3 D){ int x=id%1024,y=id/1024,r=int(uRows); L=lit(texelFetch(tVtx,ivec2(x,y),0).rgb,texelFetch(tVtx,ivec2(x,y+r),0).rgb); D=texelFetch(tVtx,ivec2(x,y+2*r),0).rgb*2.-1.; }
+void vtxLight(int id, out vec3 L, out vec3 D){ int x=id%2048,y=id/2048,r=int(uRows); L=lit(texelFetch(tVtx,ivec2(x,y),0).rgb,texelFetch(tVtx,ivec2(x,y+r),0).rgb); D=texelFetch(tVtx,ivec2(x,y+2*r),0).rgb*2.-1.; }
 void probe(vec3 p, out vec3 L, out vec3 D){ vec2 g=(p.xz-uPB.xy)/uPB.zw*vec2(208.,48.)-.5; g=clamp(g,vec2(0.),vec2(206.9,46.9)); vec2 i=floor(g),f=g-i; int b=int(uProbe0)+int(i.y)*208+int(i.x); vec3 a0,a1,b0,b1,c0,c1,d0,d1; vtxLight(b,a0,a1); vtxLight(b+1,b0,b1); vtxLight(b+208,c0,c1); vtxLight(b+209,d0,d1); L=mix(mix(a0,b0,f.x),mix(c0,d0,f.x),f.y); D=mix(mix(a1,b1,f.x),mix(c1,d1,f.x),f.y); }
 vec3 probeL(vec3 p){ vec3 L,D; probe(p,L,D); return L; }
 `;
@@ -146,7 +146,7 @@ function createEngine(canvas, opt = {}) {
   const cam = new T.PerspectiveCamera(74, 1.6, .04, 260), scene = new T.Scene(), group = new T.Group(), dyn = new T.Group(), fx = new T.Group(); scene.add(group, dyn, fx);
   const blank = new T.DataTexture(new Uint8Array([60, 60, 60, 255]), 1, 1); blank.needsUpdate = true;
   const white = new T.DataTexture(new Float32Array([1, 1, 1, 1]), 1, 1, T.RGBAFormat, T.FloatType); white.needsUpdate = true;
-  const nVert = map.props.count, probe0 = nVert + map.smoke.length, rows = Math.ceil((probe0 + 208 * 48) / 1024), v3 = a => new T.Vector3(...a), HF = { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter };
+  const nVert = map.props.count, probe0 = nVert + map.smoke.length, rows = Math.ceil((probe0 + 208 * 48) / 2048), v3 = a => new T.Vector3(...a), HF = { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter };
   const eps = [[250, 330], [450, 370], [600, 370], [800, 290], [690, 460], [880, 370], [1230, 455], [1250, 385], [1500, 440], [1600, 396], [1645, 460], [1950, 320], [1990, 450], [1100, 180]].map(p => new T.Vector3(map.X(p[0]), 1.7, map.Z(p[1])));
   const envRT = new T.WebGLArrayRenderTarget(128, 128, 42); Object.assign(envRT.texture, { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter }); envRT.depthBuffer = false;
   const noEnv = new T.DataArrayTexture(new Uint8Array(4), 1, 1, 1); noEnv.needsUpdate = true;

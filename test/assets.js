@@ -20,10 +20,10 @@ ok('map props have valid numbers', [P.pos, P.nor, P.uv, P.col, P.bake].every(a =
 ok('map props have valid triangles', P.idx.length % 3 === 0 && P.idx.every(i => i >= 0 && i < nv), `${P.idx.length / 3} triangles`);
 ok('small edge groups are in order and inside the list', P.fine.every(([a, b], i) => a <= b && b <= P.idx.length && (!i || a >= P.fine[i - 1][1])));
 
-// ---- baked light must match the map. The engine reads three blocks of rows, 1024 points in a row: props, then smoke, then 208 x 48 light probes ----
+// ---- baked light must match the map. The engine reads three blocks of rows, 2048 points in a row: props, then smoke, then 208 x 48 light probes ----
 const png = fs.readFileSync(path.join(pub, 'vtx.png')), W = png.readUInt32BE(16), H = png.readUInt32BE(20);
-const rows = Math.ceil((nv + map.smoke.length + 208 * 48) / 1024);
-ok('baked light fits this map (if not, bake again: see README)', W === 1024 && H === rows * 3, `${H} rows, ${rows * 3} expected`);
+const rows = Math.ceil((nv + map.smoke.length + 208 * 48) / 2048);
+ok('baked light fits this map (if not, bake again: see README)', W === 2048 && H === rows * 3, `${H} rows, ${rows * 3} expected`);
 ok('baked light fits graphics cards with a limit of 4096', H <= 4096, `${H} rows`);
 
 // ---- browsers round the last digit of Math.hypot in different ways; the number of points must not depend on it ----
