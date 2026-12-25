@@ -5,6 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -29,5 +30,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+      # GitHub needs some seconds before it lists a new upload. Without this wait the next step failed with "Found 0 artifact(s)".
+      - name: Wait until the upload is listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 30); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" --jq '.total_count' || echo 0)
+            if [ "$n" -gt 0 ]; then echo "listed after $i tries"; sleep 5; exit 0; fi
+            sleep 4
+          done
+          echo "the upload is not listed after 2 minutes"; exit 1
       - id: deployment
         uses: actions/deploy-pages@v5
