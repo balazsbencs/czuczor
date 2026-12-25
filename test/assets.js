@@ -24,6 +24,7 @@ ok('small edge groups are in order and inside the list', P.fine.every(([a, b], i
 const png = fs.readFileSync(path.join(pub, 'vtx.png')), W = png.readUInt32BE(16), H = png.readUInt32BE(20);
 const rows = Math.ceil((nv + map.smoke.length + 208 * 48) / 1024);
 ok('baked light fits this map (if not, bake again: see README)', W === 1024 && H === rows * 3, `${H} rows, ${rows * 3} expected`);
+ok('baked light fits graphics cards with a limit of 4096', H <= 4096, `${H} rows`);
 
 // ---- browsers round the last digit of Math.hypot in different ways; the number of points must not depend on it ----
 const buildMap = require(process.env.MAP_JS || '../public/map.js'), hypot = Math.hypot, sizes = [1 - 2e-16, 1, 1 + 3e-16].map(k => { Math.hypot = (...a) => hypot(...a) * k; const m = buildMap(); return [m.world.pos.length, m.props.pos.length, m.props.idx.length].join(); });
@@ -33,9 +34,10 @@ ok('the map has the same number of points on every computer', new Set(sizes).siz
 // ---- browsers keep the points as 32-bit numbers; phones also leave out the soft edges, and must still find the light of each point ----
 const LISTS = ['pos', 'nor', 'uv', 'col', 'mat', 'idx'], same = (a, b) => a.length === b.length && a.every((v, i) => Math.fround(v) === b[i]), slim = buildMap({ compact: true }), phone = buildMap({ coarse: true }).props;
 ok('the browser map has the same points and triangles', ['world', 'props'].every(s => LISTS.every(k => same(map[s][k], slim[s][k]))) && slim.props.count === nv);
-const inFine = new Uint8Array(P.idx.length); for (const [a, b] of P.fine) inFine.fill(1, a, b);
-ok('the phone map has all triangles except the soft edges', phone.count === nv && same(P.idx.filter((_, i) => !inFine[i]), phone.idx.map(i => phone.vid[i])), `${phone.vid.length} of ${nv} points`);
+const inFine = new Uint8Array(P.idx.length); for (const [a, b] of P.fine) inFine.fill(1, a, b); inFine.fill(1, P.fullFrom); // from `fullFrom` on: rooms.js, only for the full version
+ok('the phone map has all triangles except the soft edges and the detail of the full version', phone.count === nv && same(P.idx.filter((_, i) => !inFine[i]), phone.idx.map(i => phone.vid[i])), `${phone.vid.length} of ${nv} points`);
 ok('the phone map fits in the room that map.js sets aside (ROOM)', phone.vid.length < 95e4, `${phone.vid.length} points`);
+{ const first = P.idx.slice(P.fullFrom).reduce((a, b) => Math.min(a, b), Infinity); ok('ROOMS_POINTS in map.js is the number of points that rooms.js adds', phone.count === nv, `it must be ${nv - first}`); ok('phones get none of the detail of the full version', P.fullFrom < P.idx.length && P.idx.slice(0, P.fullFrom).every(i => i < first) && phone.vid.every(v => v < first), `${nv - first} points stay away`); }
 ok('each point of the phone map knows its number in the full map', phone.vid.every((v, i) => [0, 1, 2].every(k => Math.fround(P.pos[v * 3 + k]) === phone.pos[i * 3 + k])));
 
 { const bare = buildMap({ coarse: true, bare: true }), full = buildMap({ coarse: true }), B = bare.props, n = B.vid.length;
@@ -85,6 +87,6 @@ ok('the server map keeps no props', lean.props.pos.length === 0 && lean.props.id
   ok('each team has a second head, near and far', [0, 1].every(t => near.teams[t].head2 && near.far2[t].head2)); ok('phones do not get the detailed players', !light.teams && !light.far2); }
 
 // ---- the page loads each script it needs, in the right order ----
-const html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8'), order = ['boot.js', 'dress.js', 'map.js', 'pack.js', 'post.js', 'engine.js', 'guns.js', 'moves.js', 'gait.js', 'models.js'].map(f => html.indexOf(`src="${f}"`));
+const html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8'), order = ['boot.js', 'dress.js', 'rooms.js', 'map.js', 'pack.js', 'post.js', 'engine.js', 'guns.js', 'moves.js', 'gait.js', 'models.js'].map(f => html.indexOf(`src="${f}"`));
 ok('page loads the scripts in order', order.every((p, i) => p > 0 && (!i || p > order[i - 1])));
 process.exit(bad ? 1 : 0);

@@ -2,7 +2,7 @@
 // Plan coordinates (px,py) are pixels of the second floor-plan screenshot; 1 px = 0.077 m along the building and
 // 0.098 m across it: the real office is 40% narrower, which was too tight for 10v10.
 // Runs unchanged in the browser and in Node (the light baker reads the same geometry).
-const dress = typeof module !== 'undefined' ? require('./dress.js') : dressMap;
+const dress = typeof module !== 'undefined' ? require('./dress.js') : dressMap, rooms = typeof module !== 'undefined' ? require('./rooms.js') : dressRooms;
 // opt.solidOnly: for the server. Builds the same walls, cover and places, but keeps no visible props, which are about 100 MB of numbers
 // opt.compact: for the browser. Keeps the points as 32-bit numbers and leaves out `bake`, which only the light baker needs. Phones stop a page that needs too much memory
 // opt.bare: with coarse. Also leaves out what dress.js adds, for a phone that could not load the rest
@@ -16,6 +16,7 @@ function closeGaps(props, runs) { // runs: [number in the full map, number here]
   runs.forEach(([v, k], r) => { const end = r + 1 < runs.length ? runs[r + 1][1] : n; for (let i = k; i < end; i++) { vid[i] = v + i - k; here[v + i - k] = i; } });
   return { ...props, idx: props.idx.map(v => here[v]), vid, fine: [] };
 }
+const ROOMS_POINTS = 82854; // how many points rooms.js adds. A phone does not build them, but the light of smoke and players comes after them in vtx.png. test/assets.js finds a wrong number
 function buildMap(opt = {}) {
   const SX = 0.077, SZ = 0.098, OX = 1150, OY = 380, H = 3.5;
   const X = p => (p - OX) * SX, Z = p => (p - OY) * SZ;
@@ -28,11 +29,12 @@ function buildMap(opt = {}) {
   // ---------- geometry sinks ----------
   const mk = () => ({ pos: [], nor: [], uv: [], col: [], mat: [], bake: [], idx: [] });
   const world = Object.assign(mk(), { charts: [], luv: [] }), props = Object.assign(mk(), { fine: [] }), glass = { pos: [], nor: [], uv: [], idx: [] };
-  const marks = { street: [], blocks: [], windows: [], conts: [], tops: [], breaches: [], walls: [], desks: [], tables: [], cabinets: [], vends: [], screens: [], flips: [], tilts: [], cartons: [], sofas: [], counters: [] }; // places that dress.js adds detail to
+  const marks = { street: [], blocks: [], windows: [], conts: [], tops: [], breaches: [], walls: [], desks: [], tables: [], cabinets: [], vends: [], screens: [], flips: [], tilts: [], cartons: [], sofas: [], counters: [], plants: [], poufs: [], racks: [], piles: [], fallen: [] }; // places that dress.js adds detail to
   const panes = [], colliders = [], lights = [], shafts = [], smoke = [], fires = [], decals = [], sites = [];
 
   const POINTS = ['pos', 'nor', 'uv', 'col', 'mat', 'idx'];
-  let bare = false; const compact = opt.compact || opt.coarse, runs = [[0, 0]], PER = { pos: 3, nor: 3, uv: 2, col: 3, mat: 1, idx: 2.7 }, ROOM = 95e4 /* points on a phone: with enough room at once, no old copies are left behind as garbage */, keepEdges = (on, all = false) => { if (!opt.coarse || (bare && !all)) return; for (const k of POINTS) props[k].off = !on; if (on) runs.push([props.mat.length, props.mat.kept()]); };
+  let muted = false; const compact = opt.compact || opt.coarse, runs = [[0, 0]], PER = { pos: 3, nor: 3, uv: 2, col: 3, mat: 1, idx: 2.7 }, ROOM = 95e4 /* points on a phone: with enough room at once, no old copies are left behind as garbage */, keepEdges = on => { if (!opt.coarse || muted) return; for (const k of POINTS) props[k].off = !on; if (on) runs.push([props.mat.length, props.mat.kept()]); },
+    keepNoMore = () => { keepEdges(false); muted = true; }; // from here on a phone only counts. box() switches keepEdges on again after its edges, so keepEdges(false) alone is not enough
   if (compact) for (const s of [world, props]) { for (const k of POINTS) s[k] = growList(k == 'idx' ? Uint32Array : Float32Array, opt.coarse && !opt.bare && s === props ? ROOM * PER[k] | 0 : undefined); s.bake.push = () => 0; }
   if (opt.solidOnly) for (const k in props) props[k].push = () => 0;
   // how many pieces of length seg fill L. The small margin matters: Math.hypot differs in the last digit between Node and browsers, and one
@@ -334,18 +336,30 @@ function buildMap(opt = {}) {
   // canteen: long tables, counter, fridges
   for (const [x, y, a] of [[700, 285, 0], [740, 258, .15], [900, 300, .1], [770, 322, -.1]]) { const b = at(X(x), 0, Z(y), a); marks.tables.push({ b, w: 1.8, d: .8, y: .75 }); b(0, .73, 0, 1.8, .04, .8, { mat: M.lam, col: C.lam, seg: .4 }); b(0, .36, 0, .1, .7, .5, { mat: M.metal, col: C.black }); solid(X(x), Z(y), .9, .4, a, .75); for (let i = 0; i < 3; i++) chair(x + rr(-14, 14), y + pick([-11, 11]), rr(0, 6), R() < .5); }
   marks.counters.push(at(X(930), 0, Z(262), 0)); box(X(930), .55, Z(262), .8, 1.1, 2.4, { mat: M.lam, col: [.45, .44, .42], solid: 1, seg: .5 }); box(X(1040), .5, Z(268), 1.2, 1, .7, { mat: M.metal, col: C.steel, solid: 1, seg: .5 }); marks.cabinets.push({ b: at(X(1040), 0, Z(268), 0), sx: 1.2, sy: 1, sz: .7, col: C.steel, bare: 1 }); for (let i = 0; i < 3; i++) marks.cabinets.push({ b: at(X(965 + i * 13), 0, Z(312), i == 2 ? .3 : 0), sx: .85, sy: 2, sz: .75, col: C.steel, n: 1, bare: 1, faces: [-1] }); for (let i = 0; i < 3; i++) box(X(965 + i * 13), 1, Z(312), .85, 2, .75, { mat: M.metal, col: C.steel.map(e => e * 1.2), solid: 1, seg: .5, r: i == 2 ? [0, .3, 0] : 0 });
-  const vend = (x, y, a, fall) => { const b = at(X(x), 0, Z(y), a); if (fall) { b(0, .42, 0, 1.9, .84, .9, { mat: M.metal, col: C.red, seg: .5 }); b(.1, .85, 0, 1.4, .02, .7, { mat: M.screen, col: C.black, seg: .5 }); solid(X(x), Z(y), .95, .45, a, .85); } else { marks.vends.push(b); b(0, .95, 0, .95, 1.9, .8, { mat: M.metal, col: C.red, seg: .5 }); b(-.1, 1.1, -.41, .6, 1.3, .02, { mat: M.screen, col: C.black, seg: .5 }); solid(X(x), Z(y), .48, .4, a, 1.9); } };
+  const vend = (x, y, a, fall) => { const b = at(X(x), 0, Z(y), a); if (fall) { marks.fallen.push(b); b(0, .42, 0, 1.9, .84, .9, { mat: M.metal, col: C.red, seg: .5 }); b(.1, .85, 0, 1.4, .02, .7, { mat: M.screen, col: C.black, seg: .5 }); solid(X(x), Z(y), .95, .45, a, .85); } else { marks.vends.push(b); b(0, .95, 0, .95, 1.9, .8, { mat: M.metal, col: C.red, seg: .5 }); b(-.1, 1.1, -.41, .6, 1.3, .02, { mat: M.screen, col: C.black, seg: .5 }); solid(X(x), Z(y), .48, .4, a, 1.9); } };
   vend(1046, 338, 0); vend(1008, 372, .5, 1);
   // poufs (red and grey, from the photos)
-  for (const [x, y, c] of [[1118, 398, 'red'], [1132, 403, 'grey'], [1392, 402, 'grey'], [812, 402, 'red'], [668, 392, 'grey'], [1900, 398, 'red'], [1745, 398, 'grey'], [830, 440, 'red'], [1050, 420, 'grey'], [470, 398, 'red'], [220, 230, 'red'], [240, 215, 'grey'], [1610, 398, 'red'], [2130, 398, 'grey']]) { if (R() < .3) cyl([X(x), .23, Z(y)], [X(x) + .4, .23, Z(y) + .12], .23, { n: 18, mat: M.fabric, col: C[c], cap: 1 }); else { cyl([X(x), 0, Z(y)], [X(x), .45, Z(y)], .23, { n: 18, seg: .2, mat: M.fabric, col: C[c], cap: 1 }); solid(X(x), Z(y), .2, .2, 0, .45); } }
+  for (const [x, y, c] of [[1118, 398, 'red'], [1132, 403, 'grey'], [1392, 402, 'grey'], [812, 402, 'red'], [668, 392, 'grey'], [1900, 398, 'red'], [1745, 398, 'grey'], [830, 440, 'red'], [1050, 420, 'grey'], [470, 398, 'red'], [220, 230, 'red'], [240, 215, 'grey'], [1610, 398, 'red'], [2130, 398, 'grey']]) { const down = R() < .3; marks.poufs.push({ p: down ? [X(x), .23, Z(y)] : [X(x), 0, Z(y)], q: down ? [X(x) + .4, .23, Z(y) + .12] : [X(x), .45, Z(y)], col: C[c] }); if (down) cyl([X(x), .23, Z(y)], [X(x) + .4, .23, Z(y) + .12], .23, { n: 18, mat: M.fabric, col: C[c], cap: 1 }); else { cyl([X(x), 0, Z(y)], [X(x), .45, Z(y)], .23, { n: 18, seg: .2, mat: M.fabric, col: C[c], cap: 1 }); solid(X(x), Z(y), .2, .2, 0, .45); } }
   const sofa = (x, y, a) => { const b = at(X(x), 0, Z(y), a), F = { mat: M.fabric, col: [.24, .15, .13], rad: .09, n: 4 }; marks.sofas.push(b); b(0, .22, 0, 1.9, .4, .85, F); b(0, .55, .36, 1.9, .5, .2, F); for (const s of [-1, 1]) b(s * .92, .42, 0, .16, .5, .85, F); solid(X(x), Z(y), .95, .45, a, .8); };
   sofa(838, 433, Math.PI); sofa(828, 484, 0); sofa(858, 465, -1.5); sofa(1072, 450, .9); sofa(1062, 484, 2.6); sofa(2140, 420, Math.PI); sofa(2130, 485, 0); sofa(195, 222, .1); sofa(165, 208, 1.5);
   // plants, long dead
-  const plant = (x, y, s = 1) => { cyl([X(x), 0, Z(y)], [X(x), .5 * s, Z(y)], .2 * s, { r2: .26 * s, n: 12, mat: M.conc, col: [.22, .21, .2], cap: 1, capCol: [.05, .04, .03] }); solid(X(x), Z(y), .22, .22, 0, .5); for (let i = 0; i < 9; i++) { const a = rr(0, 6.28), l = rr(.6, 1.5) * s, e = [X(x) + Math.cos(a) * l * .45, .5 * s + l * .8, Z(y) + Math.sin(a) * l * .45]; cyl([X(x), .45 * s, Z(y)], e, .012, { n: 4, seg: 2, mat: M.leaf, col: [.14, .10, .06], r2: .004 }); for (let j = 0; j < 4; j++) if (R() < .7) { const t = rr(.5, 1), p = [0, 1, 2].map(k => [X(x), .45 * s, Z(y)][k] * (1 - t) + e[k] * t); box(p[0], p[1] - .08, p[2], .05, .24, .012, { mat: M.leaf, col: pick([[.16, .12, .05], [.12, .13, .06], [.2, .13, .06]]), r: [rr(-.8, .8), rr(0, 6), rr(-.8, .8)] }); } } };
+  // a dry leaf that hangs from p: bent along its length and folded along the middle. As many points as a box, and like box() it takes two random numbers
+  function leaf(p, len, wide, col, r) {
+    const m = rot(...r), u0 = R() * 7, v0 = R() * 7, W = [.22, 1, .72, .06], D = [0, .05, .16, .34], at = (i, j) => [(i - 1) * wide / 2 * W[j], -len * j / 3 * (1 - D[j] * .3), len * D[j] + Math.abs(i - 1) * wide * W[j] * .22];
+    for (const s of [1, -1]) {
+      const b = props.pos.length / 3;
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) {
+        const q = at(i, j), a = at(i, Math.max(0, j - 1)), c = at(i, Math.min(3, j + 1)), T = [0, 1, 2].map(k => a[k] - c[k]), side = (i - 1) * .4, n = [-side, -T[2], T[1]], l = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]), N = ap(m, ...n.map(e => e / l * s)), w = ap(m, ...q).map((e, k) => e + p[k] + N[k] * .0008);
+        props.pos.push(...w); props.nor.push(...N); props.col.push(...col.map(e => e * (i == 1 ? 1.25 : 1) * (1 - j * .1))); props.mat.push(M.leaf); props.uv.push(u0 + q[0], v0 + q[1]); props.bake.push(...w.map((e, k) => e + N[k] * .014));
+      }
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) { const a = b + j * 3 + i, d = a + 3; s > 0 ? props.idx.push(a, d, d + 1, a, d + 1, a + 1) : props.idx.push(a, d + 1, d, a, a + 1, d + 1); }
+    }
+  }
+  const plant = (x, y, s = 1) => { const stems = []; marks.plants.push({ p: [X(x), 0, Z(y)], s, stems }); cyl([X(x), 0, Z(y)], [X(x), .5 * s, Z(y)], .2 * s, { r2: .26 * s, n: 12, mat: M.conc, col: [.22, .21, .2], cap: 1, capCol: [.05, .04, .03] }); solid(X(x), Z(y), .22, .22, 0, .5); for (let i = 0; i < 9; i++) { const a = rr(0, 6.28), l = rr(.6, 1.5) * s, e = [X(x) + Math.cos(a) * l * .45, .5 * s + l * .8, Z(y) + Math.sin(a) * l * .45]; cyl([X(x), .45 * s, Z(y)], e, .012, { n: 4, seg: 2, mat: M.leaf, col: [.14, .10, .06], r2: .004 }); stems.push(e); for (let j = 0; j < 4; j++) if (R() < .7) { const t = rr(.5, 1), p = [0, 1, 2].map(k => [X(x), .45 * s, Z(y)][k] * (1 - t) + e[k] * t); leaf(p, .27, .085, pick([[.16, .12, .05], [.12, .13, .06], [.2, .13, .06]]), [rr(-.8, .8), rr(0, 6), rr(-.8, .8)]); } } };
   for (const [x, y] of [[875, 380], [872, 394], [1090, 432], [345, 398], [394, 402], [445, 442], [690, 392], [1808, 402], [2168, 395], [1101, 455], [1101, 470], [1101, 485], [800, 445], [800, 470], [560, 190], [680, 180], [1100, 270], [1640, 170], [1900, 180], [2100, 190]]) plant(x, y, rr(.8, 1.25));
   // lockers, racks, shelves as full-height cover
-  const block = (x, y, sx, sy, sz, a, col, mat = M.metal) => { if (mat == M.metal && sz < .6) marks.cabinets.push({ b: at(X(x), 0, Z(y), a), sx, sy, sz, col }); box(X(x), sy / 2, Z(y), sx, sy, sz, { mat, col, solid: 1, seg: .5, r: [0, a, 0] }); };
-  for (const [x, y, a] of [[1424, 334, 0], [1424, 350, 0], [1444, 364, .3]]) { block(x, y, .7, 2.1, .95, a, [.05, .055, .06]); for (let i = 0; i < 7; i++) box(X(x) + .36, .3 + i * .26, Z(y), .02, .16, .8, { mat: M.screen, col: [.07, .075, .08], r: [0, a, 0] }); }
+  const block = (x, y, sx, sy, sz, a, col, mat = M.metal) => { if (mat == M.card) marks.piles.push({ b: at(X(x), 0, Z(y), a), sx, sy, sz }); if (mat == M.metal && sz < .6) marks.cabinets.push({ b: at(X(x), 0, Z(y), a), sx, sy, sz, col }); box(X(x), sy / 2, Z(y), sx, sy, sz, { mat, col, solid: 1, seg: .5, r: [0, a, 0] }); };
+  for (const [x, y, a] of [[1424, 334, 0], [1424, 350, 0], [1444, 364, .3]]) { marks.racks.push(at(X(x), 0, Z(y), a)); block(x, y, .7, 2.1, .95, a, [.05, .055, .06]); for (let i = 0; i < 7; i++) box(X(x) + .36, .3 + i * .26, Z(y), .02, .16, .8, { mat: M.screen, col: [.07, .075, .08], r: [0, a, 0] }); }
   block(1540, 404, 1.8, 1.9, .45, 0, [.10, .12, .13]); block(1672, 383, 1.6, 1.7, .45, 0, [.28, .27, .25]); block(1856, 392, 1.5, 1.9, .5, .3, [.12, .15, .15]); block(740, 366, 1.7, 1.25, .6, -.1, [.3, .28, .25], M.card); block(610, 378, 1.5, 1.8, .5, .35, [.12, .14, .14]); block(1310, 381, 1.5, 1.8, .5, 0, [.13, .15, .15]); block(1970, 352, 1.8, 1.2, .7, .4, [.3, .28, .26], M.card); block(1850, 340, 1.3, 1.9, .5, -.2, [.12, .14, .15]);
   // sandbags and overturned desks at the sites
   const bags = (x, y, a, n, h) => { const c = Math.cos(a), s = Math.sin(a); for (let j = 0; j < h; j++) for (let i = 0; i < n - (j % 2); i++) { const u = (i - (n - 1) / 2 + (j % 2) * .5) * .52; sack(X(x) + c * u, .1 + j * .182, Z(y) - s * u, .50, .172, .33, { rad: .085, n: 4, bo: .06, puff: .028, mat: M.fabric, col: shade([.46, .39, .28], .75, 1.1), r: [rr(-.06, .06), a + rr(-.12, .12), rr(-.06, .06)] }); } solid(X(x), Z(y), n * .26, .17, a, h * .19); };
@@ -397,9 +411,10 @@ function buildMap(opt = {}) {
   const pools = [[808, 296, 4.2], [1228, 440, 4.6], [1945, 335, 4.4], [1060, 440, 2.8], [1489, 352, 2], [258, 340, 4], [700, 385, 3.4], [1390, 396, 3.6], [1590, 398, 3], [1150, 392, 2.6], [1800, 385, 4], [2040, 380, 3], [520, 372, 3], [905, 385, 3], [1640, 480, 2.6], [1000, 180, 5], [700, 190, 4.5], [1290, 160, 5], [1660, 210, 4.5], [1830, 180, 5], [2090, 190, 4]].map(p => [X(p[0]), Z(p[1]), p[2] * 1.32]);
   const rain = [[755, 243, 860, 300], [1205, 425, 1300, 482], [1905, 268, 1985, 340], [1035, 432, 1085, 480], [225, 300, 290, 380], [1478, 330, 1500, 372]].map(q => [X(q[0]) + .3, Z(q[1]) + .3, X(q[2]) - .3, Z(q[3]) - .3]);
   const drips = [[700, 385], [1390, 396], [1590, 398], [1150, 392], [1800, 385], [2040, 380], [520, 372], [905, 385], [1640, 480], [1330, 398], [780, 395]].map(p => [X(p[0]) + rr(-.8, .8), Z(p[1]) + rr(-.6, .6)]);
-  if (opt.bare) { bare = true; keepEdges(false, true); }
+  if (opt.bare) keepNoMore();
   if (!opt.solidOnly) dress({ marks, props, decals, roofHoles, H, box, cyl, chunk, cable, M, C, X, Z, R, rr, pick }); // last, so the random numbers above stay the same
-  props.count = props.pos.length / 3; if (compact) for (const s of [world, props]) for (const k of POINTS) s[k] = s[k].done();
+  props.fullFrom = props.idx.length; if (!opt.solidOnly && !opt.coarse) rooms({ marks, props, box, cyl, leaf, M, C, R, rr, pick }); // full version only. The light baker leaves these triangles (from `fullFrom` on) out of the shadows, or phones would show the shadow of things that they do not draw
+  props.count = props.pos.length / 3 + (opt.coarse ? ROOMS_POINTS : 0); if (compact) for (const s of [world, props]) for (const k of POINTS) s[k] = s[k].done();
   // sites and spawns, plan px rectangles
   sites.push({ id: 'A', r: [745, 235, 890, 330] }, { id: 'B', r: [1180, 420, 1330, 505] });
   const spawns = { def: [445, 366], att: [2130, 400], defR: [408, 326, 482, 406], attR: [2092, 345, 2172, 500] };

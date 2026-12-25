@@ -110,7 +110,7 @@ void main(){
   if(worn&&(m==15||m==17)&&vD<14.&&(uMode<2.5||uDeep>.5)){ float near=smoothstep(14.,6.,vD),f=cl(vec2(vUv.x*.46+vUv.y*.16,vUv.y*1.3))*.7+cl(vec2(vUv.x*1.1,vUv.y*2.3-vUv.x*.4)+.3)*.3; f=smoothstep(.22,.78,f); n=normalize(n+(bump(N,vP,f*.034)-N)*.95*near); ht*=mix(1.,.80+.26*f,near); } // folds: broad and soft, more across a sleeve or a leg than along it
   n=normalize(mix(n,wn,water*.6));
   // ---- baked light, re-aimed by the surface normal ----
-  vec3 L,D; if(uMode<.5){ L=lit(texture(tDay,vLuv).rgb,texture(tFx,vLuv).rgb); D=texture(tDir,vLuv).rgb*2.-1.; } else if(uMode<1.5){ L=vL; D=vDr; } else { probe(vP,L,D); }
+  vec3 L,D; if(uMode<.5){ L=lit(texture(tDay,vLuv).rgb,texture(tFx,vLuv).rgb); D=texture(tDir,vLuv).rgb*2.-1.; } else if(uMode<1.5){ L=clamp(vL,0.,20.); D=vDr; } /* at the rim of a thin triangle, smooth edges read vL outside the triangle: far below zero, and the glow made a coloured spot of it */ else { probe(vP,L,D); }
   float dl=clamp(length(D),1e-3,1.); vec3 d=D/max(length(D),1e-3); float nd=max(dot(n,d),0.),nd0=max(dot(N,d),0.);
   if(uMode>1.5){ L*=(1.-dl*.45)*(.80+.30*n.y)+dl*1.35*nd; L=L/(1.+.10*dot(L,vec3(.33)))+vec3(.020,.022,.026); }
   else L=(L+vec3(.046,.046,.052)*(.75+.25*N.y)*exp(-3.*dot(L,vec3(.33))))*mix(1.,min((nd+.12)/(nd0+.12),2.4),dl*.9);
@@ -135,7 +135,7 @@ void main(){
   if(uWater>.5&&damp>.02){ vec2 suv=gl_FragCoord.xy/uRes; vec3 wv=mat3(viewMatrix)*vec3(wn.x,0.,wn.z); float nvw=max(dot(wn,V),0.); float fr=.045+.955*pow(1.-nvw,3.6); vec2 off=vec2(wv.x,wv.y+wv.z*.6)*vec2(.55,.9)*(uRes.y/uRes)*vec2(1.,1.)*.42; vec3 rw=textureLod(tRefl,clamp(suv+off,.002,.998),0.).rgb;
     vec3 rd=textureLod(tRefl,clamp(suv+(n.xz-N.xz)*.05,.002,.998),3.6).rgb; col+=rd*damp*(1.-water)*(.02+.42*pow(1.-max(dot(N,V),0.),3.))*(.4+.6*ht);
     col=mix(col,rw,water*clamp(fr*1.12+.07,0.,.96)); float gs=pow(max(dot(reflect(-V,wn),uSunD),0.),520.); col+=vec3(16.,9.5,4.6)*gs*sunlit*water*(1.-sh); float g2=pow(max(dot(reflect(-V,wn),d),0.),240.); col+=L*g2*dl*water*2.2*(1.-sunlit); for(int i=0;i<${NDL};i++) if(uDL[i].w>0.){ vec3 l=uDL[i].xyz-vP; float d2=dot(l,l); col+=uDC[i]*pow(max(dot(reflect(-V,wn),l/sqrt(d2)),0.),160.)*water*.5/(.5+d2*.2); } }
-  if(uMode<1.5) col=min(col,vec3(mix(40.,3.2,smoothstep(12.,45.,vD)))); oC=vec4(col,vD);
+  col=max(col,vec3(0.)); if(uMode<1.5) col=min(col,vec3(mix(40.,3.2,smoothstep(12.,45.,vD)))); oC=vec4(col,vD);
 }`;
 const V_QUAD = `out vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`;
 
