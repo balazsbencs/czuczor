@@ -2,6 +2,7 @@
 // Only the full version has these. A phone adds only their number (ROOMS_POINTS in map.js), because it finds its baked light by number.
 // Nothing here blocks movement or bullets, so no shape may stand out more than a few centimetres from the thing it belongs to.
 function dressRooms({ marks, props, box, cyl, leaf, M, C, R, rr, pick }) {
+  const furnish = typeof module !== 'undefined' ? require('./furniture.js') : dressFurniture;
   const TAU = Math.PI * 2, sub = (a, b) => a.map((e, k) => e - b[k]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = v => { const l = Math.sqrt(dot(v, v)) || 1; return v.map(e => e / l); };
 
   // which faces of a small box nobody can see: BACK for a box that sits on a front, ONLY for a mark on it. `f` is the side that shows
@@ -134,6 +135,6 @@ function dressRooms({ marks, props, box, cyl, leaf, M, C, R, rr, pick }) {
 
   piles();
   // everything else is small: one group, which the engine draws only near the camera (box() added groups of its own inside it)
-  const from = props.idx.length, groups = props.fine.length; sofas(); poufs(); plants(); racks(); machines(); props.fine.length = groups; props.fine.push([from, props.idx.length]);
+  const from = props.idx.length, groups = props.fine.length; sofas(); poufs(); plants(); racks(); machines(); furnish({ marks, M, C, R, rr, pick, sheet, lathe, cord, arc, ONLY, BACK }); props.fine.length = groups; props.fine.push([from, props.idx.length]);
 }
 if (typeof module !== 'undefined') module.exports = dressRooms;

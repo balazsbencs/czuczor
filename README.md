@@ -47,9 +47,9 @@ One pod holds one match in memory. Keep it at one replica. Set `JOIN_CODE` throu
 - `public/sim.js` movement, collision, bullets, weapon numbers, path-finding.
 - `public/game.js` rules, damage, bomb, bots. Runs on the server and in practice.
 - `public/dress.js` adds detail that nobody can touch: window frames, ledges, broken wall tops, container fittings, radiators, cables, loose bricks and torn plaster at wall breaches, sockets and pipes on walls, sprinkler pipes.
-- `public/rooms.js` adds close detail to sofas, seats, plants, server racks, box piles and drink machines. Only the full version (Auto and High) draws it; phones do not get it.
+- `public/rooms.js` adds close detail to sofas, seats, plants, server racks, box piles and drink machines, and `public/furniture.js` to chairs, desks, monitors, keyboards, desk screens, cabinets and fridges. Only the full version (Auto and High) draws it; phones do not get it.
 - `public/engine.js` renderer. `public/post.js` contact shadows and edge smoothing. `public/guns.js` weapon shapes. `public/moves.js` your own hands and reloads. `public/gait.js` how other players walk, turn, reload and fall. `public/models.js` hands, red dot and players. `public/client.js` prediction and effects.
-- `tools/` makes the textures, characters and baked light. After changing `map.js`, `dress.js` or `rooms.js`:
+- `tools/` makes the textures, characters and baked light. After changing `map.js`, `dress.js`, `rooms.js` or `furniture.js`:
 
 ```
 cd tools

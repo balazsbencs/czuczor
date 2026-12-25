@@ -18,6 +18,7 @@ ok('gloves are valid, and phones get only the light ones', ['fist', 'hold'].ever
 const map = require('../public/map.js')(), P = map.props, nv = P.pos.length / 3;
 ok('map props have valid numbers', [P.pos, P.nor, P.uv, P.col, P.bake].every(a => a.every(Number.isFinite)));
 ok('map props have valid triangles', P.idx.length % 3 === 0 && P.idx.every(i => i >= 0 && i < nv), `${P.idx.length / 3} triangles`);
+{ const dirt = JSON.parse(fs.readFileSync(path.join(__dirname, '../tools/export.js'), 'utf8').match(/dirt=(\[[^\]]+\])/)[1].replace(/([[,])\./g, '$10.')), known = new Set(Object.values(map.M)); ok('every material is known to the engine and to the light baker', [map.world, P].every(s => s.mat.every(m => known.has(m) && dirt[m] > 0)), `${known.size} materials`); }
 ok('small edge groups are in order and inside the list', P.fine.every(([a, b], i) => a <= b && b <= P.idx.length && (!i || a >= P.fine[i - 1][1])));
 
 // ---- baked light must match the map. The engine reads three blocks of rows, 2048 points in a row: props, then smoke, then 208 x 48 light probes ----
@@ -87,6 +88,6 @@ ok('the server map keeps no props', lean.props.pos.length === 0 && lean.props.id
   ok('each team has a second head, near and far', [0, 1].every(t => near.teams[t].head2 && near.far2[t].head2)); ok('phones do not get the detailed players', !light.teams && !light.far2); }
 
 // ---- the page loads each script it needs, in the right order ----
-const html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8'), order = ['boot.js', 'dress.js', 'rooms.js', 'map.js', 'pack.js', 'post.js', 'engine.js', 'guns.js', 'moves.js', 'gait.js', 'models.js'].map(f => html.indexOf(`src="${f}"`));
+const html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8'), order = ['boot.js', 'dress.js', 'furniture.js', 'rooms.js', 'map.js', 'pack.js', 'post.js', 'engine.js', 'guns.js', 'moves.js', 'gait.js', 'models.js'].map(f => html.indexOf(`src="${f}"`));
 ok('page loads the scripts in order', order.every((p, i) => p > 0 && (!i || p > order[i - 1])));
 process.exit(bad ? 1 : 0);

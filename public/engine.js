@@ -59,7 +59,7 @@ void main(){
   if(uDeep>.5&&uMode<.5&&vD<9.&&(m==6||m==11||m==12)){ // look into the joints: march through the height map
     vec3 vt=vec3(dot(V,TB[0]),dot(V,TB[1]),dot(V,N)); vec2 gx=dFdx(uv),gy=dFdy(uv),st=-vt.xy/max(vt.z,.28)*(m==11?.034:m==12?.016:.022)*SCL[m]*smoothstep(9.,5.,vD)/12.; float h=0.,lay=1.,ph=0.; vec2 q=uv;
     for(int i=0;i<12;i++){ h=textureGrad(tNor,vec3(q,ly),gx,gy).b; if(h>=lay) break; ph=h; q+=st; lay-=1./12.; } float a=h-lay,b=lay+1./12.-ph; uv=q-st*clamp(a/max(a+b,1e-4),0.,1.)*step(lay,.999); }
-  float crisp=m==1||m==8?1.15:mix(.62,1.,smoothstep(5.,18.,vD)); /* carpet and woven cloth are fine grids: sharper levels turn them into rings */ vec2 g1=dFdx(vUv)*SCL[m]*crisp,g2=dFdy(vUv)*SCL[m]*crisp; /* below 1: sharper texture levels, only nearby, because they sparkle in the distance */ vec3 tc=textureGrad(tCol,vec3(uv,ly),g1,g2).rgb*2., tn=textureGrad(tNor,vec3(uv,ly),g1,g2).rgb; vec3 nt=vec3(tn.xy*2.-1.,0.); float ht=tn.z; if(worn&&(m==16||m==5)) tc=vec3(mix(1.,dot(tc,vec3(.33)),.6)); // no rust on kept kit
+  float crisp=m==1||m==8?1.15:mix(.62,1.,smoothstep(5.,18.,vD)); /* carpet and woven cloth are fine grids: sharper levels turn them into rings */ vec2 g1=dFdx(vUv)*SCL[m]*crisp,g2=dFdy(vUv)*SCL[m]*crisp; /* below 1: sharper texture levels, only nearby, because they sparkle in the distance */ vec3 tc=textureGrad(tCol,vec3(uv,ly),g1,g2).rgb*2., tn=textureGrad(tNor,vec3(uv,ly),g1,g2).rgb; vec3 nt=vec3(tn.xy*2.-1.,0.); float ht=tn.z; if(m==16||(worn&&m==5)) tc=vec3(mix(1.,dot(tc,vec3(.33)),.6)); // no rust on kept kit
   float a1=cl(vUv*.031), a2=cl(vUv*.127+.37), a3=cl(vUv*.41+.11); float peel=0.,kk=0.;
   if(uDeep>.5&&uMode<1.5&&(m==0||m==6)){ // High only: a second, turned copy of the texture in places, so the same crack does not come back every two metres
     mat2 A=mat2(.8,.6,-.6,.8); vec2 v2=A*vUv*SCL[m]*.73+.37; float w=smoothstep(.43,.57,cl(vUv*.17+.53))*smoothstep(30.,20.,vD); if(w>.01){ vec2 h1=A*g1*.73,h2=A*g2*.73; vec3 t2=textureGrad(tCol,vec3(v2,ly),h1,h2).rgb*2.,k2=textureGrad(tNor,vec3(v2,ly),h1,h2).rgb; tc=mix(tc,t2,w); nt.xy=mix(nt.xy,(k2.xy*2.-1.)*A,w); ht=mix(ht,k2.z,w); } }
@@ -85,7 +85,7 @@ void main(){
     vec3 pn=texture(tNor,vec3(vUv*23.,2.)).rgb; float q=cl(vUv*3.7+.2),w=cl(vUv*9.+.6); c*=mix(vec3(1.10,.90,.86),vec3(.95,1.03,1.02),smoothstep(.3,.7,q))*mix(.86,1.05,w); c=mix(c,c*vec3(.42,.38,.34),smoothstep(.55,.78,a3*.5+q*.6)*.5); nt.xy=(pn.xy*2.-1.)*.22; ht=1.; rough+=(w-.5)*.22; }
   else if(worn) c*=mix(vec3(1.),tc,.45)*mix(.82,1.06,cl(vUv*1.3+.2));
   else c*=tc*mix(.62,1.08,smoothstep(.1,.75,a1*.4+a2*.6));
-  if(worn&&m==16) f0=mix(.075,.46,smoothstep(.03,.33,dot(vC,vec3(.33)))); // black finish hardly mirrors, bare steel does
+  if(m==16) f0=mix(.075,.46,smoothstep(.03,.33,dot(vC,vec3(.33)))); // black finish hardly mirrors, bare steel does
   if(worn&&(m==16||m==5)){ // machined parts: fine grain, handling marks, bright worn edges where the surface bends sharply
     vec3 gn=texture(tNor,vec3(vUv*(m==5?17.:9.),2.)).rgb; nt.xy=nt.xy*.35+(gn.xy*2.-1.)*(m==5?.16:.07); ht=mix(ht,1.,.6);
     float cv=length(fwidth(vN))/max(length(fwidth(vP)),1e-5), rub=cl(vUv*3.1+.5)*.6+cl(vUv*9.7)*.4, e=smoothstep(110.,420.,cv)*smoothstep(.36,.60,rub)*exp(-vD*.35);
