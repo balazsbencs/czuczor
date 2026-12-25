@@ -140,7 +140,7 @@ void main(){
 const V_QUAD = `out vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`;
 
 function createEngine(canvas, opt = {}) {
-  const T = THREE, lo = !!opt.low, map = opt.map || buildMap(lo ? { coarse: true } : { compact: true }), pk = packCharts(map, 2048);
+  const T = THREE, lo = !!opt.low, map = opt.map || buildMap(lo ? { coarse: true } : { compact: true }), pk = map.pack || packCharts(map, 2048);
   const ren = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opt.keep });
   ren.autoClear = false; ren.outputColorSpace = T.LinearSRGBColorSpace; ren.toneMapping = T.NoToneMapping; ren.info.autoReset = false;
   const cam = new T.PerspectiveCamera(74, 1.6, .04, 260), scene = new T.Scene(), group = new T.Group(), dyn = new T.Group(), fx = new T.Group(); scene.add(group, dyn, fx);
@@ -159,12 +159,10 @@ function createEngine(canvas, opt = {}) {
   // Small edge triangles (props.fine) get groups of their own. They are drawn only near the camera: past FINE_M an edge is thinner than half a pixel
   const FINE_M = lo ? 0 : 24, fineMeshes = [], showFine = metres => { for (const m of fineMeshes) m.visible = m.geometry.boundingBox.distanceToPoint(cam.position) < metres * 72 / cam.fov; };
   const drop = function () { this.array = null; }, f32 = a => a instanceof Float32Array ? a : new Float32Array(a); // the graphics card has its own copy, so the page can forget its one
-  const growIndex = () => { let a = new Uint32Array(3 << 10), n = 0; return { add(i, j, k) { if (n + 3 > a.length) { const b = new Uint32Array(a.length * 2); b.set(a); a = b; } a[n] = i; a[n + 1] = j; a[n + 2] = k; n += 3; }, done: () => a.slice(0, n) }; };
   function chunks(s, mat, luv) {
     const base = new T.BufferGeometry(), at = (n, a, k) => base.setAttribute(n, new T.BufferAttribute(a, k).onUpload(drop)); at('position', f32(s.pos), 3); at('normal', f32(s.nor), 3); at('uv', f32(s.uv), 2); at('color', f32(s.col), 3); at('mat', f32(s.mat), 1); if (luv) at('luv', luv, 2); if (s.vid) at('vid', s.vid, 1);
-    const bins = new Map(), fine = s.fine || []; for (let i = 0, f = 0; i < s.idx.length; i += 3) { while (f < fine.length && i >= fine[f][1]) f++; const v = s.idx[i] * 3, small = f < fine.length && i >= fine[f][0], k = `${Math.floor(s.pos[v] / 15)},${Math.floor(s.pos[v + 2] / 13)},${small ? 'fine' : ''}`; if (!bins.has(k)) bins.set(k, growIndex()); bins.get(k).add(s.idx[i], s.idx[i + 1], s.idx[i + 2]); }
-    for (const [key, bin] of bins) { const ix = bin.done(), g = new T.BufferGeometry(); for (const n in base.attributes) g.setAttribute(n, base.attributes[n]); g.setIndex(new T.BufferAttribute(ix, 1).onUpload(drop)); const bb = new T.Box3(), p = new T.Vector3(); for (const i of ix) bb.expandByPoint(p.set(s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2])); g.boundingBox = bb; g.boundingSphere = bb.getBoundingSphere(new T.Sphere()); const m = new T.Mesh(g, mat); m.matrixAutoUpdate = false; group.add(m); if (key.endsWith('fine')) fineMeshes.push(m); }
-    for (const k of ['pos', 'nor', 'uv', 'col', 'mat', 'idx', 'bake', 'vid']) s[k] = null; pk.luv = null;
+    for (const { idx, min, max, fine } of s.parts || cutParts(s)) { const g = new T.BufferGeometry(); for (const n in base.attributes) g.setAttribute(n, base.attributes[n]); g.setIndex(new T.BufferAttribute(idx, 1).onUpload(drop)); g.boundingBox = new T.Box3(v3(min), v3(max)); g.boundingSphere = g.boundingBox.getBoundingSphere(new T.Sphere()); const m = new T.Mesh(g, mat); m.matrixAutoUpdate = false; group.add(m); if (fine) fineMeshes.push(m); }
+    for (const k of ['pos', 'nor', 'uv', 'col', 'mat', 'idx', 'bake', 'vid', 'parts']) s[k] = null; pk.luv = null;
   }
   chunks(map.world, MW, pk.luv); chunks(map.props, MP);
   { const m = new T.Mesh(new T.SphereGeometry(200, 24, 16), M3({ side: T.BackSide, depthWrite: false, uniforms: U, vertexShader: `out vec3 vW; void main(){ vW=position; vec4 p=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); gl_Position=p; }`, fragmentShader: G_COMMON + G_SKY + `layout(location=0) out highp vec4 oC; in vec3 vW; void main(){ oC=vec4(sky(normalize(vW)),400.); }` })); m.frustumCulled = false; m.renderOrder = 5; /* after the walls, so only the visible part is computed */ group.add(m); }
@@ -174,7 +172,7 @@ function createEngine(canvas, opt = {}) {
   function wetMap() {
     const far8 = v => Math.min(255, v / 8 * 255);
     const W = 1024, H2 = 256, d = new Uint8Array(W * H2 * 4), b = U.uPB.value, sm = (a, c, x) => { x = Math.max(0, Math.min(1, (x - a) / (c - a))); return x * x * (3 - 2 * x); };
-    for (let j = 0; j < H2; j++) for (let i = 0; i < W; i++) { const x = b.x + (i + .5) / W * b.z, z = b.y + (j + .5) / H2 * b.w; let w = .22; for (const p of map.pools) { const q = Math.hypot((x - p[0]) * .85, z - p[1]) / p[2]; if (q < 1.25) w = Math.max(w, .22 + .74 * (1 - sm(.42, 1.25, q))); } let r = 0; for (const q of map.rain) { const ex = Math.max(q[0] - x, x - q[2], 0), ez = Math.max(q[1] - z, z - q[3], 0); r = Math.max(r, 1 - Math.hypot(ex, ez) / .9); } const px = x / map.SX + 1150, py = z / map.SZ + 380; if (!map.areas.some(a => px > a[0] && px < a[2] && py > a[1] && py < a[3])) { r = 1; w += .13; } const k = (j * W + i) * 4; d[k] = Math.min(255, w * 255); d[k + 1] = Math.max(0, r) * 255; d[k + 2] = far8(Math.min(...map.fires.map(f => Math.hypot(x - f.p[0], z - f.p[2]) / f.s))); d[k + 3] = far8(Math.min(...map.rain.map(q => Math.hypot(Math.max(q[0] - x, x - q[2], 0), Math.max(q[1] - z, z - q[3], 0))))); }
+    for (let j = 0; j < H2; j++) for (let i = 0; i < W; i++) { const x = b.x + (i + .5) / W * b.z, z = b.y + (j + .5) / H2 * b.w; let w = .22; for (const p of map.pools) { const q = Math.hypot((x - p[0]) * .85, z - p[1]) / p[2]; if (q < 1.25) w = Math.max(w, .22 + .74 * (1 - sm(.42, 1.25, q))); } let r = 0; for (const q of map.rain) { const ex = Math.max(q[0] - x, x - q[2], 0), ez = Math.max(q[1] - z, z - q[3], 0); r = Math.max(r, 1 - Math.hypot(ex, ez) / .9); } const px = x / map.SX + 1150, py = z / map.SZ + 380; if (!map.areas.some(a => px > a[0] && px < a[2] && py > a[1] && py < a[3])) { r = 1; w += .13; } const k = (j * W + i) * 4; d[k] = Math.min(255, w * 255); d[k + 1] = Math.max(0, r) * 255; let nf = Infinity, nr = Infinity; for (const f of map.fires) nf = Math.min(nf, Math.hypot(x - f.p[0], z - f.p[2]) / f.s); for (const q of map.rain) nr = Math.min(nr, Math.hypot(Math.max(q[0] - x, x - q[2], 0), Math.max(q[1] - z, z - q[3], 0))); d[k + 2] = far8(nf); d[k + 3] = far8(nr); }
     const t = new T.DataTexture(d, W, H2); t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; U.tWet.value = t; return { d, W, H2 };
   }
   const wet = wetMap();
@@ -189,7 +187,7 @@ function createEngine(canvas, opt = {}) {
   // decals: signage, stencils, graffiti, logo
   const dcv = document.createElement('canvas'); dcv.width = dcv.height = 2048; const dtex = new T.CanvasTexture(dcv); dtex.anisotropy = 8; dtex.colorSpace = T.NoColorSpace;
   function paintDecals() {
-    const c = dcv.getContext('2d'), cells = {}; let x = 0, y = 0, row = 0; c.clearRect(0, 0, 2048, 2048);
+    if (!dcv.width) dcv.width = dcv.height = 2048; const c = dcv.getContext('2d'), cells = {}; let x = 0, y = 0, row = 0; c.clearRect(0, 0, 2048, 2048);
     const F = "'Barlow Condensed','Arial Narrow',sans-serif", cell = (k, w, h, f) => { if (x + w > 2048) { x = 0; y += row + 4; row = 0; } c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); f(w, h); c.restore(); cells[k] = [x / 2048, 1 - (y + h) / 2048, w / 2048, h / 2048]; x += w + 4; row = Math.max(row, h); };
     const fit = (t, w, h, col, wt = 700, sz = .8) => { c.fillStyle = col; let s = h * sz; c.font = `${wt} ${s}px ${F}`; const m = c.measureText(t).width; if (m > w * .94) { s *= w * .94 / m; c.font = `${wt} ${s}px ${F}`; } c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, w / 2, h * .54); };
     const drip = (w, h, n, col) => { c.fillStyle = col; for (let i = 0; i < n; i++) { const a = (i * .618 % 1) * w * .8 + w * .1, l = ((i * .37) % 1) * h * .3; c.fillRect(a, h * .55, 5, l); } };
@@ -207,6 +205,8 @@ function createEngine(canvas, opt = {}) {
   { const cells = paintDecals(), pos = [], nor = [], uv = [], gl = [], wuv = []; for (const d of map.decals) { const c = cells[d.t]; for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { pos.push(...[0, 1, 2].map(k => d.o[k] + d.U[k] * s + d.V[k] * t)); nor.push(...d.n); uv.push(c[0] + c[2] * s, c[1] + c[3] * t); gl.push(d.glow || (d.t == 'logo' ? .5 : 0)); wuv.push(s * Math.hypot(...d.U) + d.o[0], t * Math.hypot(...d.V)); } }
     const g = new T.BufferGeometry(); for (const [n, a, k] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['glow', gl, 1], ['wuv', wuv, 2]]) g.setAttribute(n, new T.Float32BufferAttribute(a, k));
     const m = new T.Mesh(g, over(0, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { ...U, tD: { value: dtex } }, vertexShader: G_COMMON + `in float glow; in vec2 wuv; out vec2 vUv,vW; out vec3 vL; out float vG; void main(){vUv=uv;vW=wuv;vG=glow;vL=probeL(position+normal*.6);gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`, fragmentShader: G_COMMON + OUT + `uniform sampler2D tD; uniform sampler2DArray tNor; in vec2 vUv,vW; in vec3 vL; in float vG; void main(){ vec4 t=texture(tD,vUv); float n=texture(tCloud,vW*.35).r,h=texture(tNor,vec3(vW*.5,0.)).b; float a=t.a; if(vG>.4&&vG<.9) a*=.62+.38*smoothstep(.95,.7,n); else if(vG<.9) a*=smoothstep(.88,.62,n+(.6-h)*.5)*(.55+.55*h); if(a<.02) discard; vec3 c=t.rgb/max(t.a,.01); c*=c; oC=vec4(vG>.9?c*2.8:vG>.4?c*(vL*.6+mFlick*1.2):c*min(vL*.62,vec3(1.1)),a); }` })); m.frustumCulled = false; m.renderOrder = 2; fx.add(m); }
+  if (lo) dcv.width = dcv.height = 0; // painted again in E.load, when the font is there. Until then a phone can use these 16 MB for other things
+  const graffiti = () => { paintDecals(); ren.initTexture(dtex); dtex.image = { width: 2048, height: 2048 }; dcv.width = dcv.height = 0; }; // the graphics card has it now
 
   // fire
   { const n = map.fires.length, cards = 4, g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); const p = [], s = []; map.fires.forEach((f, i) => { for (let k = 0; k < cards; k++) { p.push(f.p[0] + (k - 1.5) * .13 * f.s, f.p[1] - .04, f.p[2] + (k % 2 - .5) * .22 * f.s); s.push(f.s * (k == 1 ? 1.05 : .62 + .1 * k), i * 1.7 + k * 3.1); } }); g.setAttribute('ip', new T.InstancedBufferAttribute(new Float32Array(p), 3)); g.setAttribute('is', new T.InstancedBufferAttribute(new Float32Array(s), 2)); g.instanceCount = n * cards;
@@ -309,23 +309,39 @@ function createEngine(canvas, opt = {}) {
     for (let i = 4; i > 0; i--) { bUp.uniforms.t.value = rt.b[i].texture; bUp.uniforms.px.value.set(1 / rt.b[i].width, 1 / rt.b[i].height); bUp.uniforms.k.value = 1; blit(bUp, rt.b[i - 1]); }
     CU.tVol.value = rt.v.texture; CU.tB.value = rt.b[0].texture; CU.uInv.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse); if (CU.uAO.value) post.occlusion(blit, rt.s, cam); blit(comp, post.out); post.finish(blit, time);
   };
+  // Phones do the start in small bites: after each one the page waits until the graphics chip is done, so no work or copies pile up
+  E.settle = () => !lo ? null : new Promise(ok => { const g = ren.getContext(), f = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0), t = performance.now(); g.flush(); const look = () => { if (f && g.clientWaitSync(f, 0, 0) == g.TIMEOUT_EXPIRED && performance.now() - t < 1500) return setTimeout(look, 4); if (f) g.deleteSync(f); ok(); }; setTimeout(look, 0); });
+  // Sends the map to the graphics card list by list, without drawing it. The page forgets each list after its upload, so the pictures find free memory
+  E.upload = async () => {
+    const sc = new T.Scene(), to = new T.WebGLRenderTarget(4, 4), mat = new T.MeshBasicMaterial(), show = async g => { const m = new T.Mesh(g, mat); m.frustumCulled = false; sc.add(m); ren.setRenderTarget(to); ren.render(sc, cam); sc.remove(m); await E.settle(); }, chunk = group.children.filter(m => m.geometry.index && m.material !== null && (m.material === MW || m.material === MP)), sent = new Set();
+    for (const m of chunk) for (const a of Object.values(m.geometry.attributes)) if (!sent.has(a)) { sent.add(a); const g = new T.BufferGeometry(); g.setAttribute('position', a); g.boundingSphere = new T.Sphere(); g.setDrawRange(0, 0); await show(g); }
+    for (const m of chunk) { m.geometry.setDrawRange(0, 0); await show(m.geometry); m.geometry.setDrawRange(0, Infinity); }
+    ren.setRenderTarget(null); to.dispose(); mat.dispose();
+  };
   // reflection probes: photograph the room from 14 spots once, at three sharpness levels
-  E.bakeProbes = () => {
+  E.bakeProbes = async () => {
     const cr = new T.WebGLCubeRenderTarget(lo ? 64 : 128, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), cc = new T.CubeCamera(.1, 220, cr); const vm = E.view; if (vm) vm.visible = false; dyn.visible = false; U.uEnvOn.value = 0; U.tEnv.value = noEnv; U.uInFog.value = 1; U.uWater.value = 0; U.uTorch.value = 0; ren.setClearColor(0, 1); ren.autoClear = true;
-    eps.forEach((p, i) => { cc.position.copy(p); U.uCam.value.copy(p); cc.update(ren, scene); for (let l = 0; l < 3; l++) { toOcta.uniforms.tc.value = cr.texture; toOcta.uniforms.lod.value = [0, 2.4, 4.2][l]; blit(toOcta, envRT, i * 3 + l); } });
+    cc.coordinateSystem = ren.coordinateSystem; cc.updateCoordinateSystem();
+    for (let i = 0; i < eps.length; i++) {
+      cc.position.copy(eps[i]); U.uCam.value.copy(eps[i]); cc.updateMatrixWorld();
+      for (let f = 0; f < 6; f++) { cr.texture.generateMipmaps = f == 5; ren.setRenderTarget(cr, f); ren.render(scene, cc.children[f]); if (lo) await E.settle(); }
+      for (let l = 0; l < 3; l++) { toOcta.uniforms.tc.value = cr.texture; toOcta.uniforms.lod.value = [0, 2.4, 4.2][l]; blit(toOcta, envRT, i * 3 + l); }
+    }
     ren.autoClear = false; ren.setRenderTarget(null); if (vm) vm.visible = true; dyn.visible = true; U.uInFog.value = 0; U.uWater.value = 1; U.tEnv.value = envRT.texture; U.uEnvOn.value = 1; cr.dispose();
   };
   const g0 = glassGeo.index.array.slice(); E.breakGlass = id => { const p = map.panes[id - 1]; if (!p) return null; glassGeo.index.array.fill(0, p.i0, p.i1); glassGeo.index.needsUpdate = true; return p; }; E.resetGlass = () => { glassGeo.index.array.set(g0); glassGeo.index.needsUpdate = true; };
   E.go = v => { cam.position.set(map.X(v.p[0]), v.y || 1.62, map.Z(v.p[1])); E.yaw = v.yaw; E.pitch = v.pitch || 0; };
   const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Could not load ' + src.split('/').pop())); i.src = src; });
-  E.load = async (base, prog) => {
+  E.load = async (base, prog, note = () => {}) => {
+    graffiti(); await E.settle();
     const tag = lo ? 'lo' : 'hi', files = [['tCloud', 'cloud.png'], ['tVtx', 'vtx.png'], ['tDay', 'lm_day.webp'], ['tFx', 'lm_fx.webp'], ['tDir', 'lm_dir.webp'], ['tCol', `tex_col0_${tag}.webp`, `tex_col1_${tag}.webp`], ['tNor', `tex_nor0_${tag}.webp`, `tex_nor1_${tag}.webp`]]; let done = 0, tot = 9; const tick = () => prog && prog(++done / tot);
     const free = q => { q.onload = q.onerror = null; q.removeAttribute('src'); }; // iOS keeps decoded pictures until the element lets go of them
     const one = async ([u, ...f]) => { const im = await Promise.all(f.map(async x => { const i = await img(base + x); tick(); return i; }));
       if (f.length > 1) { const s = im[0].width, d = new Uint8Array(s * s * 4 * 12), cv = document.createElement('canvas'); cv.width = s; cv.height = s * 6; const c = cv.getContext('2d', { willReadFrequently: true }); im.forEach((q, i) => { c.drawImage(q, 0, 0); d.set(c.getImageData(0, 0, s, s * 6).data, i * s * s * 24); }); const t = new T.DataArrayTexture(d, s, s, 12); t.format = T.RGBAFormat; t.wrapS = t.wrapT = T.RepeatWrapping; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.anisotropy = lo ? 4 : 8; t.needsUpdate = true; ren.initTexture(t); t.image = { data: null, width: s, height: s, depth: 12 }; cv.width = cv.height = 0; im.forEach(free); U[u].value = t; return; }
       const t = new T.Texture(im[0]); t.colorSpace = T.NoColorSpace; t.flipY = false; t.premultiplyAlpha = false; if (u == 'tCloud') { t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; } else if (u == 'tVtx') { t.minFilter = t.magFilter = T.NearestFilter; t.generateMipmaps = false; } else { t.generateMipmaps = false; t.minFilter = T.LinearFilter; } t.needsUpdate = true; ren.initTexture(t); t.image = { width: im[0].width, height: im[0].height }; free(im[0]); U[u].value = t; };
-    if (lo) for (const f of files) { await one(f); await new Promise(r => setTimeout(r, 200)); } else await Promise.all(files.map(one)); // phones: one at a time, for a lower memory peak
-    paintDecals(); E.bakeProbes(); ren.initTexture(dtex); dtex.image = { width: 2048, height: 2048 }; dcv.width = dcv.height = 0; // the graphics card has the graffiti now: 16 MB less
+    if (lo) for (const f of files) { await one(f); await E.settle(); await new Promise(r => setTimeout(r, 200)); } else await Promise.all(files.map(one)); // phones: one at a time, for a lower memory peak
+    if (lo) { await note('shaders'); ren.setRenderTarget(rt.s); await ren.compileAsync(scene, cam); ren.setRenderTarget(null); await E.settle(); }
+    if (!opt.plain) { await note('reflections'); await E.bakeProbes(); }
   };
   // adaptive quality for slow computers. Order: contact shadows and wall extras, a little resolution, the water mirror, then resolution down to MIN_PX.
   // Below that, distant players turn into smudges that nobody can aim at

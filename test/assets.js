@@ -49,10 +49,18 @@ ok('each point of the phone map knows its number in the full map', phone.vid.eve
 // ---- a page that the phone closed must say so, and must not start again by itself ----
 { const createBoot = require('../public/boot.js'), mem = {}, store = { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }, removeItem: k => { delete mem[k]; } };
   const a = createBoot(store); a.step('pictures'); const b = createBoot(store); ok('a closed page is noticed, with its step', !a.failed && b.failed === 'pictures' && !!b.where);
+  { const used = [...fs.readFileSync(path.join(pub, 'index.html'), 'utf8').matchAll(/(?:stage|boot\.step)\('(\w+)'\)/g), ...fs.readFileSync(path.join(pub, 'engine.js'), 'utf8').matchAll(/note\('(\w+)'\)/g)].map(m => m[1]), m2 = {}, st = { getItem: k => m2[k] ?? null, setItem: (k, v) => { m2[k] = v; }, removeItem: k => { delete m2[k]; } }; ok('every start step has a name for the crash note', used.length > 8 && used.every(n => { createBoot(st).step(n); return !!createBoot(st).where; })); }
   b.step('menu'); b.hidden(true); ok('a normal goodbye leaves no note', !createBoot(store).failed); b.hidden(false); ok('the note is back after a return to the page', createBoot(store).failed === 'menu');
   const c = createBoot(store); c.hidden(false); c.hidden(true); c.hidden(false); ok('the note stays until a new start, also when the page only shows', createBoot(store).failed === 'menu');
   { const wait = [], d = createBoot(store, 'czuczor-start', f => wait.push(f)); d.step('menu'); ok('a crash right after the menu opens is noticed', createBoot(store).failed === 'menu'); d.step('match'); wait[0](); ok('the menu timer does not clear the note of a match', createBoot(store).failed === 'match'); wait[1](); ok('no note after calm seconds, so a swipe is no crash', !createBoot(store).failed); }
   b.step('menu'); b.clear(); ok('no note after an error message', !createBoot(store).failed); ok('works without storage', !createBoot({ getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } }).failed); }
+
+// ---- phones build the map in a worker; its answer must be the same map, and a message can carry no functions ----
+{ const vm = require('vm'), src = f => fs.readFileSync(path.join(pub, f), 'utf8'); let got = null; const box = vm.createContext({ console, postMessage: (m, list) => { got = structuredClone(m); got.list = list.length; } }); box.importScripts = (...f) => vm.runInContext(f.map(src).join('\n'), box); vm.runInContext(src('mapworker.js'), box); box.onmessage({ data: { coarse: true } });
+  const own = buildMap({ coarse: true }), { cutParts } = require('../public/pack.js'), same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  ok('the worker sends the same points', ['pos', 'nor', 'uv', 'col', 'mat', 'vid'].every(k => same(got.props[k], own.props[k])) && same(got.world.pos, own.world.pos) && got.list > 20);
+  ok('the worker sends the same triangles', ['world', 'props'].every(g => { const p = cutParts(own[g]); return p.length === got[g].parts.length && p.every((q, i) => same(q.idx, got[g].parts[i].idx) && q.fine === got[g].parts[i].fine); }) && cutParts(own.props).reduce((n, q) => n + q.idx.length, 0) === own.props.idx.length);
+  ok('the worker sends the places for the light', same(got.pack.luv, require('../public/pack.js')(own, 2048).luv)); }
 
 // ---- the server skips the visible props; everything it plays with must be the same as in the browser ----
 const lean = buildMap({ solidOnly: true }), rest = m => JSON.stringify({ ...m, props: 0 });
