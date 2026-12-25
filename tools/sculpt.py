@@ -5,7 +5,8 @@ import json
 import os
 from concurrent.futures import ProcessPoolExecutor
 
-from sculpt_field import PAL, pack
+from sculpt_field import PAL, Field, finish, pack
+from sculpt_gloves import GLOVE_TRIS, GLOVES, SPACE, STEP
 from sculpt_hands import HAND_TRIS, hand
 from sculpt_people import BUDGET, PARTS, part
 
@@ -19,14 +20,29 @@ def person_job(job: tuple) -> tuple:
     return team, name, *[pack(m) for m in part(team, name, (near, far))]
 
 
+def glove_job(kind: str) -> list[dict]:  # the detailed mesh and the light one
+    out = []
+    for fine, step, tris in zip((True, False), STEP, GLOVE_TRIS):
+        f = Field(*SPACE[kind], step, fine)
+        GLOVES[kind](f)
+        out.append(pack(finish(f, [tris], (0, 0, 0))[0]))
+    return out
+
+
 def main() -> None:
     jobs = [(t, n) for t in (0, 1) for n in PARTS]
     with ProcessPoolExecutor(max_workers=min(6, os.cpu_count() or 1)) as pool:
         people = list(pool.map(person_job, jobs))
         hands = list(pool.map(hand, ("grip", "hold")))
+        gloves = dict(zip(GLOVES, pool.map(glove_job, GLOVES)))
     lod = lambda i, second: [{n: r[i] for r in people if r[0] == t for n in [r[1]] if (n == "head2") == second} for t in (0, 1)]
-    light = dict(pal=[c + [m] for c, m in PAL], far=lod(3, False), hands={k: pack(h) for k, h in zip(("grip", "hold"), hands)})
-    near = dict(teams=[{**a, **b} for a, b in zip(lod(2, False), lod(2, True))], far2=lod(3, True))
+    light = dict(
+        pal=[c + [m] for c, m in PAL],
+        far=lod(3, False),
+        hands={k: pack(h) for k, h in zip(("grip", "hold"), hands)},
+        gloves={k: g[1] for k, g in gloves.items()},
+    )
+    near = dict(gloves2={k: g[0] for k, g in gloves.items()}, teams=[{**a, **b} for a, b in zip(lod(2, False), lod(2, True))], far2=lod(3, True))
     for path, data in ((OUT, light), (NEAR, near)):
         with open(path, "w") as f:
             json.dump(data, f, separators=(",", ":"))

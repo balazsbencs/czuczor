@@ -12,6 +12,7 @@ for (const set of ['teams', 'far']) for (const t of [0, 1]) ok(`${set} team ${t}
 const count = (set, t) => PARTS.reduce((a, n) => a + indices(chars[set][t][n]).length / 3, 0);
 ok('the light player mesh is less than half of the near one', [0, 1].every(t => count('far', t) < count('teams', t) / 2), `${count('teams', 0)} and ${count('far', 0)} triangles`);
 ok('hands are valid', Object.values(chars.hands).every(h => !h || !h.i || sound(h)));
+ok('gloves are valid, and phones get only the light ones', ['fist', 'hold'].every(k => sound(chars.gloves[k]) && sound(chars.gloves2[k])) && !light.gloves2);
 
 // ---- map props ----
 const map = require('../public/map.js')(), P = map.props, nv = P.pos.length / 3;

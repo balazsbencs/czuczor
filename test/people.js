@@ -7,7 +7,7 @@ const warn = console.warn; console.warn = () => {}; const T = require(path.join(
 const ctx = vm.createContext({ THREE: T, atob, performance, Float32Array, Uint32Array, Int32Array, Int16Array, Int8Array, Uint16Array, Uint8Array });
 for (const f of ['guns.js', 'moves.js', 'gait.js', 'models.js']) vm.runInContext(fs.readFileSync(path.join(pub, f), 'utf8'), ctx, { filename: f });
 const mat = (mode, uniforms) => ({ uniforms, dispose() {} }), E = { cam: new T.PerspectiveCamera(72), scene: new T.Scene(), dyn: new T.Group(), low: true, CU: { uAim: { value: 0 } }, mkMat: mat, shMat: () => mat(), P: { a: [] } };
-const M = vm.runInContext('createModels', ctx)(E, JSON.parse(fs.readFileSync(path.join(pub, 'chars.json'), 'utf8')));
+const read = f => JSON.parse(fs.readFileSync(path.join(pub, f), 'utf8')), M = vm.runInContext('createModels', ctx)(E, read('chars.json'));
 
 const HEAD = .13, ANKLE = .405, DT = 1 / 240, at = (m, y) => new T.Vector3(0, y, 0).applyMatrix4(m), player = o => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, alive: true, ...o });
 const finite = B => B.every(m => m.elements.every(Number.isFinite)), start = (o, w = 'carbine') => { const s = M.soldier(0, w), p = player(o); for (let i = 0; i < 120; i++) s.pose(p, 1 / 60); return { s, p, B: s.mat.uniforms.uB.value }; };
@@ -24,6 +24,24 @@ for (const [name, o] of Object.entries(STATES)) {
   if (p.vx || p.vz) ok(`${name}: feet do not slide`, !n || slide / n < .5, `${(n ? slide / n : 0).toFixed(2)} m/s on the floor`);
   s.free();
 }
+
+// ---- the left hand holds a long gun in every stance, and stays at the end of the arm in a reload, at the bomb and in a fall ----
+for (const w of ['carbine', 'shotgun', 'sniper']) {
+  const { WRIST, TO_WRIST } = vm.runInContext('GAIT', ctx), pos = m => new T.Vector3().setFromMatrixPosition(m), gap = B => new T.Vector3(...WRIST).applyMatrix4(B[12]).distanceTo(at(B[5], -TO_WRIST)); let miss = 0, open = 0, jump = 0, where = '';
+  for (const [name, o] of Object.entries({ ...STATES, 'look down': { pitch: -.8 } })) {
+    const { s, p, B } = start(o, w); let last = null;
+    for (let i = 0; i < 480; i++) { s.pose(p, DT); open = Math.max(open, gap(B)); const h = pos(B[12]); if (last) jump = Math.max(jump, h.distanceTo(last)); last = h; if (!o.reload && !o.use) { const d = h.distanceTo(new T.Vector3(...M.GI[w].hold).applyMatrix4(B[10])); if (d > miss) { miss = d; where = name; } } }
+    p.alive = false; p.fall = [1, 0]; for (let i = 0; i < 160; i++) { s.pose(p, 1 / 120); open = Math.max(open, gap(B)); } s.free();
+  }
+  ok(`${w}: the left hand is on the gun`, miss < .01, `${(miss * 100).toFixed(1)} cm${miss > .001 ? ', ' + where : ''}`); ok(`${w}: hand and arm stay together, without a jump`, open < .002 && jump < .06, `gap ${(open * 1000).toFixed(1)} mm, step ${(jump * 100).toFixed(1)} cm`);
+}
+
+// ---- desktop only: players close to you hold a more detailed gun, which fills the same space as the light one ----
+{ const createGuns = vm.runInContext('createGuns', ctx), phone = createGuns(T), desk = createGuns(T, true), tris = g => g.i.length / 3;
+  ok('phones do not build the detailed guns', !Object.keys(phone.mid).length);
+  const box = g => { const o = [9, 9, 9, -9, -9, -9]; g.p.forEach((v, i) => { const a = i % 3; o[a] = Math.min(o[a], v); o[a + 3] = Math.max(o[a + 3], v); }); return o; };
+  for (const w in desk.info) { const a = box(desk.mid[w]), b = box(desk.lo[w]), d = Math.max(...a.map((v, i) => Math.abs(v - b[i]))); ok(`${w}: more detail close up, same size`, tris(desk.mid[w]) > tris(desk.lo[w]) * 1.8 && tris(desk.mid[w]) < tris(desk.hi[w]) * .6 && d < .004, `${tris(desk.lo[w])}, ${tris(desk.mid[w])}, own ${tris(desk.hi[w])} triangles, ${(d * 1000).toFixed(1)} mm`); }
+  const full = vm.runInContext('createModels', ctx)({ ...E, low: false }, { ...read('chars.json'), ...read('chars_near.json') }), s = full.soldier(0, 'carbine', 2), n = () => s.mesh.geometry.index.count; s.pose(player({ z: -3 }), .1); const near = n(); s.pose(player({ z: -30 }), .1); ok('a player far away uses the light mesh', near > n() * 3, `${near / 3} and ${n() / 3} triangles`); }
 
 // ---- dead: the body ends flat on the floor, on the side away from the shot, and away from a wall ----
 for (const w of ['carbine', 'shotgun', 'sniper', 'pistol']) for (const [name, o] of Object.entries({ standing: {}, running: { vz: -5 }, crouched: { crouch: 1 } })) {

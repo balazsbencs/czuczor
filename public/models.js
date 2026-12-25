@@ -22,21 +22,25 @@ function createModels(E, data) {
     const vert = (i, ax) => { const h = at[i * 3 + ax]; if (h >= 0) return h; v.set(d.p[i * 3] / 25000 * mx, d.p[i * 3 + 1] / 25000, d.p[i * 3 + 2] / 25000); n.set(d.n[i * 3] / 127 * mx, d.n[i * 3 + 1] / 127, d.n[i * 3 + 2] / 127); ax == 0 ? k.u.push(v.z, v.y) : ax == 1 ? k.u.push(v.x, v.z) : k.u.push(v.x, v.y); if (M) { v.applyMatrix4(M); n.applyMatrix3(N3); } n.normalize(); const c = data.pal[d.c[i]], ao = d.a[i] / 255, b = k.m.length; k.p.push(v.x, v.y, v.z); k.n.push(n.x, n.y, n.z); k.c.push(c[0] * ao, c[1] * ao, c[2] * ao); k.m.push(c[3]); k.b.push(bone); return at[i * 3 + ax] = b; };
     for (let t = 0; t < I.length; t += 3) { const s = [0, 1, 2].map(j => Math.abs(d.n[I[t] * 3 + j] + d.n[I[t + 1] * 3 + j] + d.n[I[t + 2] * 3 + j])), ax = s[0] > s[1] && s[0] > s[2] ? 0 : s[1] > s[2] ? 1 : 2, a = vert(I[t], ax), b = vert(I[t + 1], ax), c = vert(I[t + 2], ax); mx > 0 ? k.i.push(a, b, c) : k.i.push(a, c, b); }
   }
-  // ---- players: one mesh, twelve bones: 0 torso 1 head 2/3 upper arm R/L 4/5 forearm R/L 6/7 thigh R/L 8/9 shin R/L 10 gun 11 its magazine. gait.js moves them ----
+  // ---- players: one mesh, thirteen bones: 0 torso 1 head 2/3 upper arm R/L 4/5 forearm R/L 6/7 thigh R/L 8/9 shin R/L 10 gun 11 its magazine 12 left hand on a long gun. gait.js moves them ----
   const NEAR = E.low ? 'far' : 'teams'; // Light shows only the light mesh, so it never builds the other one
-  const GUNS3 = createGuns(T), GI = GUNS3.info, bodies = {}, soldGeo = {}, LIMBS = [['torso', 0], ['head', 1], ['uarm', 2], ['uarm', 3, -1], ['farm', 4], ['farm', 5, -1], ['thigh', 6], ['thigh', 7, -1], ['shin', 8], ['shin', 9, -1]];
+  const GUNS3 = createGuns(T, !E.low), GI = GUNS3.info, bodies = {}, soldGeo = {}, LIMBS = [['torso', 0], ['head', 1], ['uarm', 2], ['uarm', 3, -1], ['farm', 4], ['farm', 5, -1], ['thigh', 6], ['thigh', 7, -1], ['shin', 8], ['shin', 9, -1]];
   const LOOKS = data.far2 ? 2 : 1; // heads per team
   const shape = (t, far, n, look) => n == 'head' && look ? (far == 'far' ? data.far2 : data.teams)[t].head2 : data[far][t][n];
   const body = (t, far, look) => bodies[t + far + look] || (bodies[t + far + look] = (k => { for (const [n, b, s] of LIMBS) part(k, shape(t, far, n, look), b, s); return pack(k); })(col()));
-  const held = {}; for (const w in GI) { const g = GUNS3.lo[w]; held[w] = pack({ ...g, b: Array.from(g.b, b => b == 2 ? 11 : 10) }); }
-  function soldierGeo(t, w, far, look = 0) { const id = t + w + far + look; if (!soldGeo[id]) { soldGeo[id] = join(body(t, far, look), held[w]); soldGeo[id].boundingSphere = new T.Sphere(new T.Vector3(0, .9, 0), 1.5); } return soldGeo[id]; }
+  const held = {}, GRIP = { far: data.gloves, teams: data.gloves2 };
+  for (const w in GI) for (const far of NEAR == 'far' ? ['far'] : ['teams', 'far']) { // a gun with the hands on it
+    const k = col(), g = GUNS3[far == 'far' ? 'lo' : 'mid'][w]; part(k, GRIP[far].fist, 4); if (GI[w].hold) part(k, GRIP[far].hold, 12); else part(k, GRIP[far].fist, 5, -1);
+    held[w + far] = [pack(k), pack({ ...g, b: Array.from(g.b, b => b == 2 ? 11 : 10) })];
+  }
+  function soldierGeo(t, w, far, look = 0) { const id = t + w + far + look; if (!soldGeo[id]) { soldGeo[id] = join(body(t, far, look), ...held[w + far]); soldGeo[id].boundingSphere = new T.Sphere(new T.Vector3(0, .9, 0), 1.5); } return soldGeo[id]; }
   for (const t of [0, 1]) for (const w in GI) for (const far of NEAR == 'far' ? ['far'] : ['teams', 'far']) for (let look = 0; look < LOOKS; look++) soldierGeo(t, w, far, look); // all at load, none in the middle of a fight
   for (const L of [bodies, held]) for (const k in L) delete L[k]; // they are inside the finished meshes now
   const v = () => new T.Vector3(), q4 = () => new T.Quaternion(), DOWN = new T.Vector3(0, -1, 0), tmp = { a: v(), b: v(), c: v(), d: v(), e: v(), f: v(), q: q4(), q2: q4(), m: new T.Matrix4(), one: new T.Vector3(1, 1, 1) };
   const basis = new T.Matrix4();
   function soldier(team, weapon, id = 0) {
     const look = (id >> 1) % LOOKS;
-    const uB = { value: [...Array(12)].map(() => new T.Matrix4()) }, mat = E.mkMat(2, { uB, uTint: { value: new T.Vector3(...TEAM[team].col) } }), sm = E.shMat(uB), mesh = new T.Mesh(soldierGeo(team, weapon, NEAR, look), mat); E.dyn.add(mesh);
+    const uB = { value: [...Array(13)].map(() => new T.Matrix4()) }, mat = E.mkMat(2, { uB, uTint: { value: new T.Vector3(...TEAM[team].col) } }), sm = E.shMat(uB), mesh = new T.Mesh(soldierGeo(team, weapon, NEAR, look), mat); E.dyn.add(mesh);
     const S = { mesh, mat, sm, team, weapon, far: NEAR }, B = uB.value, body = GAIT.animator(T, B, GI, w => typeof GUNS === 'undefined' ? 2 : GUNS[w].reload); S.motion = body.st; S.shoot = () => { body.st.kick = 1; };
     const dress = (w, far) => { if (w == S.weapon && far == S.far) return; S.weapon = w; S.far = far; mesh.geometry = soldierGeo(team, w, far, look); };
     S.set = w => dress(w, S.far);
@@ -51,7 +55,7 @@ function createModels(E, data) {
   E.shadowPass = on => { for (const m of E.dyn.children) { const s = m.userData.s; if (s) { m.material = on ? s.sm : s.mat; s.lite(on); } } };
   E.mirrorPass = on => { for (const m of E.dyn.children) { const s = m.userData.s; if (s) s.lite(on); } };
   // ---- first person ----
-  const view = new T.Group(); view.frustumCulled = false; E.scene.add(view); E.view = view; const VM = {}, vmB = { value: [...Array(12)].map(() => new T.Matrix4()) } /* parts of the gun in your hands: 0 gun 1 left hand 2 magazine 3 slide 4 right hand */, vmMat = [0, 1].map(t => E.mkMat(3, { uB: vmB, uTint: { value: new T.Vector3(...TEAM[t].col) } })), uAim = { value: new T.Vector3(0, 0, -1) }, dotMat = new T.ShaderMaterial({ glslVersion: T.GLSL3, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, side: T.DoubleSide, uniforms: { uAim },
+  const view = new T.Group(); view.frustumCulled = false; E.scene.add(view); E.view = view; const VM = {}, vmB = { value: [...Array(13)].map(() => new T.Matrix4()) } /* parts of the gun in your hands: 0 gun 1 left hand 2 magazine 3 slide 4 right hand */, vmMat = [0, 1].map(t => E.mkMat(3, { uB: vmB, uTint: { value: new T.Vector3(...TEAM[t].col) } })), uAim = { value: new T.Vector3(0, 0, -1) }, dotMat = new T.ShaderMaterial({ glslVersion: T.GLSL3, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, side: T.DoubleSide, uniforms: { uAim },
     // The mark is drawn by direction, not by place on the glass: it stays on the aim line like a real holographic sight and is cut off by the window.
     vertexShader: `out vec2 q; out vec3 r; void main(){ q=uv-.5; vec3 c=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz; r=position-c; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=gl_Position.z*.08-gl_Position.w*.92; }`,
     fragmentShader: `precision highp float; layout(location=0) out highp vec4 oC; in vec2 q; in vec3 r; uniform vec3 uAim;
@@ -64,7 +68,7 @@ function createModels(E, data) {
     const L = GI[w].L, M = new T.Matrix4(), e = new T.Euler(); M.makeRotationFromEuler(e.set(.42, .16, -1.42, 'YXZ')).setPosition(.030, -.046, .052); part(k, data.hands.grip, 4, -1, M);
     if (w == 'pistol') M.makeRotationFromEuler(e.set(.42, -.42, 1.75, 'YXZ')).setPosition(-.038, -.052, .050); else M.makeRotationFromEuler(e.set(.50, -.62, 2.55, 'YXZ')).setPosition(L[0] - .030, L[1] - .030, L[2] + .055); part(k, data.hands.hold, 1, 1, M);
     const m = new T.Mesh(join(pack(GUNS3.hi[w]), pack(k)), vmMat[0]); m.frustumCulled = false; m.renderOrder = -1; const h = new T.Group(); h.add(m); if (w == 'carbine') { const d = new T.Mesh(new T.PlaneGeometry(.0352, .0344), dotMat); d.position.set(0, .0864, -.040); d.renderOrder = 9; h.add(d); } h.visible = false; view.add(h); VM[w] = { h, m }; }
-  for (const L of [data, GUNS3.hi, GUNS3.lo]) for (const k in L) delete L[k]; // about 60 MB of raw lists that are inside the finished meshes now
+  for (const L of [data, GUNS3.hi, GUNS3.mid, GUNS3.lo]) for (const k in L) delete L[k]; // about 60 MB of raw lists that are inside the finished meshes now
   const HIP = { carbine: [.112, -.142, -.300], shotgun: [.112, -.136, -.310], sniper: [.118, -.172, -.315], pistol: [.092, -.112, -.400] };
   let cur = 'carbine', bobT = 0; const st = { ads: 0, kick: 0, rise: 0, sway: [0, 0], draw: 1, shot: 9, land: 0, air: false };
   function placeView(o, dt) { // o: {weapon, team, ads, speed, reload 0..1, dYaw, dPitch, air}
