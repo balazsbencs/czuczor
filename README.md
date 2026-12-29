@@ -49,6 +49,7 @@ One pod holds one match in memory. Keep it at one replica. Set `JOIN_CODE` throu
 - `public/dress.js` adds detail that nobody can touch: window frames, ledges, broken wall tops, container fittings, radiators, cables, loose bricks and torn plaster at wall breaches, sockets and pipes on walls, sprinkler pipes.
 - `public/rooms.js` adds close detail to sofas, seats, plants, server racks, box piles and drink machines, and `public/furniture.js` to chairs, desks, monitors, keyboards, desk screens, cabinets and fridges. Only the full version (Auto and High) draws it; phones do not get it.
 - `public/engine.js` renderer. `public/post.js` contact shadows and edge smoothing. `public/guns.js` weapon shapes. `public/moves.js` your own hands and reloads. `public/gait.js` how other players walk, turn, reload and fall. `public/models.js` hands, red dot and players. `public/client.js` prediction and effects.
+- `public/audio.js` plays the sounds: distance, walls, echo of the room, a limit on how many play at once. The sounds are in `snd.mp3` and `snd_own.mp3` (full version) or `snd_lo.mp3` (phones), and `snd.json` says where each one starts.
 - `tools/` makes the textures, characters and baked light. After changing `map.js`, `dress.js`, `rooms.js` or `furniture.js`:
 
 ```
@@ -60,4 +61,12 @@ node export.js 2048 && ./bake 32 170 && python3 encode.py && node plan.js
 The characters are in `sculpt_people.py` and `sculpt_hands.py`, the gloves of the other players are in `sculpt_gloves.py`, extra detail for desktop browsers is in `sculpt_gear.py`, the shape and mesh code is in `sculpt_field.py`, and `sculpt.py` runs them all. It writes `chars.json` (every device) and `chars_near.json` (desktop only).
 
 `python3 textures.py` and `python3 sculpt.py` need numpy, scipy, opencv, scikit-image and fast-simplification.
-Textures, models and sounds are all made by this project. three.js is MIT, ws is MIT.
+
+`python3 sounds.py <gun recordings> <impact sounds>` makes the four `snd` files. It needs numpy, scipy and ffmpeg, and the recordings below in two folders on your computer (they are not in this repository).
+
+## Licences
+
+Textures and models are made by this project. three.js is MIT, ws is MIT. The sounds are a mix of calculated sounds and recordings in the public domain (CC0, no credit needed, but thank you):
+
+- Guns: [The Free Firearm Sound Library](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary) by Ben Jaszczak and others (commit `beb2f40`): AR-15, Walther PPQ, Benelli Nova and Tikka.
+- Steps, impacts and glass: [Impact Sounds](https://github.com/Boyquotes/kenney-impact-sounds-for-godot) by Kenney (commit `999dd16`).

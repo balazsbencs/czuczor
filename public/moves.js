@@ -37,12 +37,21 @@ const MOVES = (() => {
     shotgun: s => { const b = key([[.16, 0], [.29, 1], [.36, 1], [.50, 0]], s)[0]; return { slide: b * .082, left: [0, 0, b * .082], right: REST, gun: b }; },
     sniper: s => { const near = key([[.22, 0], [.36, 1], [.82, 1], [.98, 0]], s)[0], b = key([[.42, 0], [.54, 1], [.62, 1], [.76, 0]], s)[0]; return { slide: b * .070, lift: key([[.36, 0], [.43, 1], [.75, 1], [.82, 0]], s)[0] * .9, left: REST, right: [near * .030, near * .062, near * -.030 + b * .070], gun: near * .8 }; }
   };
+  // Which sound starts when. reload: part of the reload time; shot: seconds after a shot. Each recording has its loudest knock a little after its start, so it starts that much before the movement ends
+  const CUES = {
+    carbine: { reload: [[.16, 'mag_out'], [.59, 'mag_in'], [.82, 'bolt']], shot: [] },
+    pistol: { reload: [[.225, 'pmag_out'], [.67, 'pmag_in'], [.84, 'slide']], shot: [] },
+    sniper: { reload: [[.235, 'smag_out'], [.655, 'smag_in']], shot: [[.39, 'bolt_up'], [.42, 'bolt_back'], [.66, 'bolt_fwd']] },
+    shotgun: { reload: Array.from({ length: SHELLS }, (_, i) => [.11 + .75 * (i + .53) / SHELLS, 'shell_in']), shot: [[.13, 'pump_back'], [.33, 'pump_fwd']] }
+  };
+  // the sounds between two moments of a reload or after a shot
+  const cues = (weapon, kind, from, to) => CUES[weapon][kind].filter(([t]) => t > from && t <= to).map(c => c[1]);
   // t: reload 0 to 1, or 0 for none. Offsets of each part from its place on the gun; mag null: do not show the loose shell
   function pose(weapon, t, shot) {
     const c = CYCLE[weapon](shot), idle = { gun: [0, 0, 0, 0, 0, 0], left: c.left, right: c.right, mag: weapon == 'shotgun' ? null : REST, slide: c.slide, lift: c.lift || 0, work: c.gun };
     if (!(t > 0) || t >= 1) return idle; if (weapon == 'shotgun') { const r = shells(t); return { ...idle, ...r, left: r.hand }; }
     const r = RELOAD[weapon]; return { ...idle, gun: key(r.gun, t), left: key(r.hand, t), mag: key(r.mag, t), slide: Math.max(c.slide, key(r.slide, t)[0]) };
   }
-  return { pose, key };
+  return { pose, key, cues, CUES };
 })();
 if (typeof module !== 'undefined') module.exports = MOVES;

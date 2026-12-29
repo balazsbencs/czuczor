@@ -4,7 +4,7 @@ const Game = require('./public/game.js'), map = require('./public/map.js')({ sol
 const env = process.env, num = (k, d) => (Number.isFinite(+env[k]) && env[k] !== '' && env[k] !== undefined ? +env[k] : d);
 const PORT = num('PORT', 8080), CODE = env.JOIN_CODE || '', MAX = num('MAX_PLAYERS', 24), IDLE = num('IDLE_SECONDS', 180);
 const game = new Game(map, { mode: env.MODE === 'bomb' ? 'bomb' : 'tdm', perTeam: num('TEAM_SIZE', 10), skill: num('BOT_SKILL', 0.9), limit: num('KILL_LIMIT', 75), time: num('MATCH_SECONDS', 600), rounds: num('ROUNDS_TO_WIN', 7) });
-const PUB = path.join(__dirname, 'public'), TYPE = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg' }, cache = new Map();
+const PUB = path.join(__dirname, 'public'), TYPE = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', mp3: 'audio/mpeg' }, cache = new Map();
 for (const f of fs.readdirSync(PUB)) { const e = path.extname(f).slice(1); if (!TYPE[e] || f === 'config.js' || f === 'dev.html') continue; const raw = fs.readFileSync(path.join(PUB, f)); cache.set('/' + f, { raw, gz: /html|js/.test(e) ? zlib.gzipSync(raw) : null, type: TYPE[e], tag: '"' + require('crypto').createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"' }); }
 let humans = 0;
 const server = http.createServer((q, r) => {

@@ -15,7 +15,7 @@ Browser team shooter set in Balázs's office, rebuilt from its floor plan as a r
 Teams "On-call" and "Contractors", the four weapons and their numbers, paper instead of blood, the invented terrace lane, bot names, match lengths.
 
 ## State
-- Works in tests: both modes, bots, practice in the page, the WebSocket server with two network clients. `npm test` covers match flow, bots, join code, origin check, speed-hack limit, bad messages.
+- Works in tests: both modes, bots, practice in the page, the WebSocket server with two network clients. `npm test` covers the sound files and their player, match flow, bots, join code, origin check, speed-hack limit, bad messages.
 - Fixed on 24 December: nobody carried the bomb in the first round, and bots could walk into a wall for up to a minute after a fight.
 
 ## Not tested
@@ -66,6 +66,14 @@ Does it run smoothly on an office laptop? Does shooting feel right, are bots too
 - `chars.json` (light mesh, hands, palette) is for every device. `chars_near.json` (detailed mesh, second head of each team) loads only when Light is off, so phones never download it. Both come from `tools/sculpt.py`. Shapes only for the detailed mesh are in `tools/sculpt_gear.py` or behind `f.fine`; without that flag they change the phone mesh too. Player ids choose the head (`id >> 1`), five of each kind in a team of ten.
 - The detailed mesh must not be larger than the light one: an edge that you see but cannot hit is unfair. `test/assets.js` allows 12 mm. Keep the amount of team colour (`TINT`, `TINTP`) nearly the same on both heads: seen from the front, the second On-call head makes the full figure 5% less blue, the Contractors are equal.
 - Ten detailed players near the camera cost 1.6 ms more than the version before (15.2 to 16.8 ms, High, M2 Pro, 24 December 2026). Other views cost the same as before.
+- Sound (29 December 2026): before, `audio.js` calculated every sound at the start. Now `tools/sounds.py` mixes CC0 recordings with calculated sounds into a few mp3 files. A real shot is a 20 ms crack with an echo 140 ms later, and alone it sounds like a dry pop. So the script adds a body (the crack in a dense room) and a low push. Nobody heard the result while it was made: it was checked with numbers and pictures only. Ask the user how it sounds before you tune it further.
+- Loudness is part of the game balance: how far you hear steps and shots. `loudness` in `sounds.py` sets each sound, and steps and shots of others were matched to the old version within about 3 dB, with walls as before. Compare again after a change. The shots of others arrive with the speed of sound (at most 0.4 s).
+- The reload and bolt sounds follow the hands frame by frame (`CUES` in `moves.js`, `hear` in `client.js`), so they stop on death and weapon change. If you change a hand movement, change its cue too.
+- An mp3 gets a different short silence at its start in each browser. Each file starts with a click, and `zero` in `audio.js` finds it. Do not remove the click.
+- iOS stops the sound clock after a call or in the background (state `interrupted`). Sounds that start then would all play together later, so `voice` drops them, and the next touch wakes the clock. iOS opens the sound only when a source starts inside the tap: that is the one empty sample in `A.start`.
+- At most 28 (phone) or 44 sounds play at once, and a phone reaches that limit in a normal fight. `RANK` in `audio.js` protects steps, near misses and the bomb signal. Give every new sound that tells a player something a rank there.
+- Phones get `snd_lo.mp3`: 34 s, 6.5 MB in memory, less than the old sounds. `test/sound.js` guards that limit. iOS simulator, page peak: old 262 and 269 MB, new 264 and 273 MB (loading and decoding only: the simulator had no real tap, so no sound played there). Time of the sound system for 8 s of a big fight on an M2 Pro: phone version 0.60 s (old 0.90 s), full version 1.07 s. Game code for each frame in the phone version: 0.77 to 0.79 ms.
+- Do not take files from OpenGameArt or BigSoundBank with a script or an AI tool: their `robots.txt` forbids it. The same CC0 packs are on GitHub.
 - `test/assets.js` finds baked light with the wrong number of rows. It cannot find a map change that keeps the same number of points.
 - After moving walls or cover also run `node tools/nav.js` (lane widths, run times, sightlines) and `node tools/plan.js` (minimap).
 - `npm test` fails at random in about 1 of 6 runs: `bomb: no bot stuck while walking`, 8 to 10 s. The game before the graphics work does the same (3 of 16 runs, now 2 of 16). It is an open bot problem. A failure there also skips `test/net.js`, so run that one by hand.

@@ -25,6 +25,7 @@ jobs:
           node-version: 24
       - run: node test/assets.js
       - run: node test/people.js
+      - run: node test/sound.js
       - run: sh tools/site.sh "$GITHUB_SHA"
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
